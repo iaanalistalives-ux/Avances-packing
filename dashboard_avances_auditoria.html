@@ -2007,7 +2007,7 @@ button.lsTemaBtn .lsTemaTxt{display:none;font-size:13px;font-weight:700}
       return Promise.resolve(r).then(function(x){if(era)poner(true,true);return x;},function(e){if(era)poner(true,true);throw e;});};
     for(var k in f)try{w[k]=f[k];}catch(e){}w.__ls=true;window.html2canvas=w;}
   /* ---------- encender / apagar ---------- */
-  var LISTO=false;
+  var LISTO=false,SOLOCLARO=H.hasAttribute('data-ls-claro'),VCLARA=false;
   function activo(){return H.getAttribute('data-tema')==='oscuro';}
   /* Otros bloques (franja: barra fija) copian el color de fondo de la página como estilo escrito; al cambiar de
      tema ese color se queda pegado (barra oscura en modo claro o al revés). Se reemplaza por el fondo nuevo. */
@@ -2015,6 +2015,7 @@ button.lsTemaBtn .lsTemaTxt{display:none;font-size:13px;font-weight:700}
   function despegar(b0){var b1=fondoBody();if(!b0||!b1||b0===b1)return;
     Array.prototype.forEach.call(document.querySelectorAll('[style*="background"]'),function(el){try{if(el.style.backgroundColor===b0)el.style.backgroundColor=b1;}catch(e){}});}
   function poner(on,temporal){
+    if(on&&!temporal&&(SOLOCLARO||VCLARA))return;
     var b0=fondoBody();
     if(on){if(!LISTO){hojas();arbol(document.body);LISTO=true;}H.setAttribute('data-tema','oscuro');observar();CV=true;}
     else{H.removeAttribute('data-tema');soltar();CV=false;}
@@ -2029,11 +2030,11 @@ button.lsTemaBtn .lsTemaTxt{display:none;font-size:13px;font-weight:700}
      portal (links directos) el botón propio sigue. */
   var PORTAL='https://app.lives.com.pe',MANDA=false;
   function enPortal(){try{if(window.top===window)return false;var a=location.ancestorOrigins;if(a&&a.length)return a[a.length-1]===PORTAL||a[0]===PORTAL;return /app\.lives\.com\.pe/.test(document.referrer||'');}catch(e){return false;}}
-  window.addEventListener('message',function(e){try{if(e.origin!==PORTAL)return;var d=e.data;if(!d||d.tipo!=='lives-tema'||(d.tema!=='oscuro'&&d.tema!=='claro'))return;
+  window.addEventListener('message',function(e){try{if(e.origin!==PORTAL||SOLOCLARO)return;var d=e.data;if(!d||d.tipo!=='lives-tema'||(d.tema!=='oscuro'&&d.tema!=='claro'))return;
     MANDA=true;var on=d.tema==='oscuro';try{localStorage.setItem(KEY,d.tema);}catch(x){}if(on!==activo()){if(on)LISTO=false;poner(on);}
     if(BTN&&BTN.parentNode)BTN.remove();if(PIE&&PIE.parentNode)PIE.remove();}catch(x){}});
   /* ---------- botón 🌙/☀️ dentro de la barra de filtros ---------- */
-  var BARRA='.bar,.toolbar,.filtros,.filters,.fbar,.filterbar,.barra,.controles,.controls,.fbarra,.fpanel,[class*="barra"]:not(.lsSinBarra):not(.lsBarra),[class*="filtro"],[class*="filter"],[class*="toolbar"]';
+  var BARRA='.bar,.toolbar,.filtros,.filters,.fbar,.filterbar,.barra,.controles,.controls,.fbarra,.fpanel,[class*="barra"]:not(.lsSinBarra):not(.lsBarra),[class*="filtro"],[class*="filter"],[class*="toolbar"],[data-ls-barra]';
   var FUERA='dialog,[role=dialog],.modal,.ficha-card,.mbox,.ventana,#lsFrToast,#lsAct,#lsMud,#lsPo,.lsSinBarra,table,form';
   var BTN=null,PIE=null;
   function vis(e){if(!e||!e.getBoundingClientRect)return false;var r=e.getBoundingClientRect();if(r.width<=0||r.height<=0)return false;var s=getComputedStyle(e);return s.visibility!=='hidden'&&s.display!=='none';}
@@ -2042,8 +2043,20 @@ button.lsTemaBtn .lsTemaTxt{display:none;font-size:13px;font-weight:700}
     var c=Array.prototype.filter.call(document.querySelectorAll(BARRA),function(b){return vis(b)&&!b.closest(FUERA)&&b.querySelector('select,input:not([type=hidden]),button');});
     c=c.filter(function(b){return !c.some(function(o){return o!==b&&o.contains(b);});});
     c.sort(function(a,b){return a.getBoundingClientRect().top-b.getBoundingClientRect().top;});
-    return c[0]&&c[0].getBoundingClientRect().top<400?c[0]:null;}
+    if(c[0]&&c[0].getBoundingClientRect().top<400)return c[0];
+    /* v1.1: consultas con filtros sin clase de barra: la fila de su botón Descargar Excel cuenta como barra */
+    var x=document.getElementById('bXls')||document.getElementById('lsXlsBtn'),f=x&&x.parentElement;
+    if(f&&f!==document.body&&vis(f)&&!f.closest(FUERA)&&f.getBoundingClientRect().top<400)return f;
+    return null;}
+  /* v1.1: la pantalla ya terminó de cargar (para no decidir "sin barra" mientras sale "Cargando datos…") */
+  function cargada(){if(document.readyState!=='complete')return false;var c=document.getElementById('lsCarga');return !(c&&!c.classList.contains('lsFuera')&&vis(c));}
   function boton(){
+    if(SOLOCLARO)return;
+    /* v1.1: vista sin barra de filtros = siempre en claro y sin botón; con barra, el modo elegido y su botón */
+    var conB=barra()||(BTN&&BTN.parentNode&&BTN.parentNode!==PIE&&BTN.isConnected&&vis(BTN.parentNode)&&!BTN.parentNode.closest('.lsBarra'));
+    if(!conB){if(BTN&&BTN.parentNode)BTN.remove();if(PIE&&PIE.parentNode)PIE.remove();
+      if(cargada()){VCLARA=true;if(activo())poner(false,true);}return;}
+    if(VCLARA){VCLARA=false;if(deseado()&&!activo()){LISTO=false;poner(true,true);}}
     if(MANDA){if(BTN&&BTN.parentNode)BTN.remove();if(PIE&&PIE.parentNode)PIE.remove();return;}
     if(!BTN){BTN=document.createElement('button');BTN.type='button';BTN.className='lsTemaBtn';
       BTN.innerHTML='<svg class="lsTemaLuna" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>'+
@@ -2055,14 +2068,8 @@ button.lsTemaBtn .lsTemaTxt{display:none;font-size:13px;font-weight:700}
     if(BTN.parentNode&&BTN.parentNode!==PIE&&BTN.isConnected&&vis(BTN.parentNode)&&!BTN.parentNode.closest('.lsBarra')){cuadrar(false);return;}
     var b=barra(),dest;
     if(b)dest=b.querySelector(':scope > .lsAcc')||b;
-    else{/* pantalla sin barra de filtros (formularios): el botón va al pie de la página, en su sitio, no flotando */
-      /* clase con "menu": la franja no lo toma como grupo de botones suelto (si lo movía, ambos se lo pasaban en bucle y la página "bailaba") */
-      if(!PIE){PIE=document.createElement('div');PIE.className='lsTemaPie lstema-menu';}
-      if(!PIE.isConnected){var ult=null;for(var n=document.body.lastElementChild;n;n=n.previousElementSibling){
-          if(/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|LINK)$/.test(n.tagName)||(n.id&&/^ls/.test(n.id)))continue;
-          var ps=getComputedStyle(n);if(ps.position==='fixed'||ps.display==='none')continue;ult=n;break;}
-        if(ult)document.body.insertBefore(PIE,ult.nextSibling);else document.body.appendChild(PIE);}
-      dest=PIE;}
+    else{/* v1.1: sin barra de filtros no hay botón (antes iba al pie y ocupaba mucho espacio) */
+      if(BTN.parentNode)BTN.remove();if(PIE&&PIE.parentNode)PIE.remove();return;}
     if(PIE&&dest!==PIE&&PIE.parentNode)PIE.remove();
     if(BTN.parentNode!==dest)dest.appendChild(BTN);
     cuadrar(dest===PIE);}
@@ -2084,6 +2091,7 @@ button.lsTemaBtn .lsTemaTxt{display:none;font-size:13px;font-weight:700}
   var tB=null;function luegoBoton(){if(tB)return;tB=setTimeout(function(){tB=null;try{boton();}catch(e){}},350);}
   /* ---------- arranque ---------- */
   function inicio(){
+    if(SOLOCLARO){H.removeAttribute('data-tema');H.classList.remove('lsTemaPrep');return;}
     /* restos de una copia exportada: se limpian para no mezclar claves viejas */
     Array.prototype.forEach.call(document.querySelectorAll('#lsTemaGen,#lsTemaInl'),function(n){n.remove();});
     Array.prototype.forEach.call(document.querySelectorAll('[data-lsd],[data-lsinv]'),function(n){n.removeAttribute('data-lsd');n.removeAttribute('data-lsinv');});
