@@ -1541,6 +1541,7 @@ let chipEst = '', listaLista = false, listaPidiendo = false;
   setTimeout(fin, 6000);
   sbRpc('encajado_puede_marcar').then(r => { if (r && r.ve === false) { H.classList.add('soloVer'); cargarLista(); } fin(); }, e => { sbAviso(e); fin(); });
 })();
+const soloConsulta = () => document.documentElement.classList.contains('soloVer');
 const hayLista = () => document.documentElement.classList.contains('soloVer') || window.matchMedia('(min-width:1000px)').matches;
 const lf = id => document.getElementById('lf-' + id);
 const escT = v => String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1629,7 +1630,10 @@ document.getElementById('chips-est').addEventListener('click', e => { const c = 
 document.getElementById('tarjetas').addEventListener('click', e => {
   if (e.target.id === 'lf-reintentar') return cargarLista();
   const t = e.target.closest('.tj'); if (!t) return;
+  if (document.querySelector('#registro-card .spinner-btn')) return;   /* está guardando: no se cambia de registro */
   const r = DATOS.find(x => x.rowIndex === +t.dataset.id); if (!r) return;
+  /* Segundo toque en la misma tarjeta: se cierra el registro. */
+  if (registro === r) { if (soloConsulta()) ocultarRegistro(); else limpiarFormulario(); return; }
   const or = document.getElementById('op-resultados'); if (or) or.innerHTML = '';
   document.getElementById('inp-op').value = r.op || '';
   abrirRegistro(r);
