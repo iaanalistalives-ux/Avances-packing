@@ -850,6 +850,7 @@ padding:5px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.22);}
 @media(max-width:600px){ .navlinks{order:3;width:100%;} .navlinks a{flex:1;text-align:center;min-height:38px;
   display:flex;align-items:center;justify-content:center;} }
 .lsTope500{font-size:12px;color:#5F726C;text-align:center;padding:8px 0}
+.notaRech{font-size:11px;font-weight:700;color:var(--rose);margin-top:3px;white-space:nowrap}
 .verTalla{border:0;background:none;padding:4px 6px;font:inherit;color:var(--sage);font-weight:700;text-decoration:underline;cursor:pointer}
 #verWin{display:none;position:fixed;inset:0;z-index:2000;background:rgba(14,59,54,.5);align-items:center;justify-content:center;padding:2vh 2vw}
 #verWin.show{display:flex}
@@ -978,7 +979,7 @@ body.verAbierta{overflow:hidden}
         <div class="panel col12" id="panelTendCli">
           <span class="tira cliente"></span>
           <div class="pt">% Rechazo del cliente por semana</div>
-          <div class="ph">Rechazadas ÷ marcadas en Estatus del Cliente, por la semana en que se marcaron; debajo de cada semana, cuántas fueron</div>
+          <div class="ph">Marcas de rechazo ÷ marcas en Estatus del Cliente, por la semana en que se marcaron; un rechazo cuenta aunque después se apruebe. Debajo de cada semana, cuántas marcas</div>
           <div class="cwrap tall"><canvas id="chartTendCli"></canvas></div>
         </div>
       </div>
@@ -1118,6 +1119,8 @@ function sbVista(vista) {
 function sbRpc(fn, args) { return sbPedir('/rest/v1/rpc/' + fn, args || {}); }
 /* Una fila por auditoría final, con su fecha real (Tendencia). */
 let AUDITS = [];
+/* Cada marca de Estatus del Cliente por línea de packing (un rechazo cuenta aunque después se apruebe). */
+const MARCAS = new Map();
 function sbNum(v) { return (v === null || v === undefined) ? null : Number(v); }
 function sbSemana(s) { return (typeof s === 'string' && /^-?\d+(\.\d+)?$/.test(s)) ? Number(s) : s; }
 function sbAviso(e) { try { console.warn('Supabase no respondió; se usa el Apps Script.', e); } catch (_) {} }
@@ -1248,7 +1251,7 @@ function cargarDatos() {
       const fechaStr = val(r.fecha);
       const mesInfo = mesDeFecha(fechaStr);
       return {
-        fecha: fechaStr, semana: val(r.semana),
+        id: r.rowIndex, fecha: fechaStr, semana: val(r.semana),
         mesKey: mesInfo.key, mesLabel: mesInfo.label,
         grupo, cliente: clienteDeGrupo(grupo),
         estilo: val(r.estilo), po: val(r.po), color: val(r.color), op: val(r.op),
@@ -1279,7 +1282,8 @@ function cargarDatos() {
     document.getElementById('loading').innerHTML =
       '⚠ No se pudieron leer los datos de Supabase. Recarga con Ctrl+Shift+R; si sigue, vuelve a entrar al portal.';
   };
-  Promise.all([sbCompleto(), sbVista('publico_encajado_auditorias')]).then(([r, a]) => {
+  Promise.all([sbCompleto(), sbVista('publico_encajado_auditorias'), sbVista('publico_encajado_cliente_marcas')]).then(([r, a, m]) => {
+    MARCAS.clear(); m.forEach(x => { if (!MARCAS.has(x.avance_id)) MARCAS.set(x.avance_id, []); MARCAS.get(x.avance_id).push(x); });
     AUDITS = a.map(x => ({ semana: x.semana_iso, mesKey: String(x.fecha || '').slice(0, 7), grupo: x.grupo, cliente: clienteDeGrupo(x.grupo),
       estilo: x.estilo, pos: x.po.split(', ').map(normAud), colores: x.color.split(', ').map(normAud), ambito: x.ambito, resultado: x.resultado,
       po: x.po, color: x.color })).filter(x => x.semana);
@@ -1516,7 +1520,7 @@ function renderKpis(filtrados) {
   html.push(`<div class="kpi hero alert"><span class="banda"></span><div class="cuerpo">
     <div class="l">% Rechazo Cliente</div>
     <div class="row"><span class="v">${evaluadosCli>0?tasaRechCli.toFixed(1)+'%':'—'}</span>${dHtml(deltaRechCli,true)}</div>
-    <div class="s">${evaluadosCli>0?`${rc} de ${evaluadosCli} marcados en Estatus del Cliente`:'Sin evaluaciones de cliente en este filtro'}</div>
+    <div class="s">${evaluadosCli>0?`${rc} de ${evaluadosCli} marcas en Estatus del Cliente`:'Sin evaluaciones de cliente en este filtro'}</div>
     <div class="spark"><canvas id="spkRechCli"></canvas></div>
   </div></div>`);
   html.push(`<div class="kpi"><span class="banda"></span><div class="cuerpo"><div class="l">Auditorías finales</div>
@@ -1561,6 +1565,14 @@ function badgeAuditoria(r) {
   if (r.estatusAuditoria === 'APROBADO') return '<span class="st exc">APROBADO</span>';
   if (r.estatusAuditoria === 'RECHAZADO') return '<span class="st cri">RECHAZADO</span>';
   return '<span class="st low">Sin auditar</span>';
+}
+function rechazosCliente(r) { return (MARCAS.get(r.id) || []).filter(m => m.estatus === 'RECHAZADO_CLIENTE').sort((a, b) => a.fecha < b.fecha ? -1 : 1); }
+/* Nota corta solo cuando el rechazo ya no se ve en el estatus actual. */
+function notaRechazo(r) {
+  const x = rechazosCliente(r);
+  if (!x.length || (r.statusCliente === 'RECHAZADO_CLIENTE' && x.length === 1)) return '';
+  const f = x.map(m => String(m.fecha).slice(8, 10) + '/' + String(m.fecha).slice(5, 7)).join(', ');
+  return `<div class="notaRech">rechazado ${x.length} ${x.length === 1 ? 'vez' : 'veces'} (${f})</div>`;
 }
 function badgeCliente(r) {
   if (r.statusCliente === 'APROBADO_CLIENTE') return '<span class="st exc">Aprobado Cliente</span>';
@@ -1642,7 +1654,7 @@ function renderTabla(filtrados) {
   document.getElementById('tbody').innerHTML = dibujar.map(r => `<tr>
       <td>${r.cliente}</td><td>${r.grupo}</td><td>${r.estilo}</td><td>${r.op || '—'}</td><td>${r.po}</td><td>${r.color}</td>
       <td>${r.cantidadPedido || '—'}</td><td>${r.cantidadLista || '—'}</td><td>${pctTxt(r.pctListo)}</td>
-      <td>${badgeAuditoria(r)}</td><td>${r.numAuditorias}</td><td>${badgeCliente(r)}</td>
+      <td>${badgeAuditoria(r)}</td><td>${r.numAuditorias}</td><td>${badgeCliente(r)}${notaRechazo(r)}</td>
       <td>${enlaceEncajado(r)}</td>
     </tr>`).join('') || `<tr><td colspan="13" style="text-align:center;color:var(--stone);padding:20px;">No hay registros para este filtro. Cambia los filtros de arriba.</td></tr>`;
 }
@@ -1650,11 +1662,6 @@ function renderTabla(filtrados) {
 /* ---- Tendencia (02/12/2026): cada auditoría final por su fecha, no la línea de packing con su último resultado ---- */
 function normAud(v) { return String(v || '').trim().toUpperCase().replace(/\s+/g, ' '); }
 function semCorta(k) { return String(parseInt(k.slice(5))); }
-function semanaIso(d) {
-  const t = new Date(d.getFullYear(), d.getMonth(), d.getDate()); t.setDate(t.getDate() + 3 - (t.getDay() + 6) % 7);
-  const u = new Date(t.getFullYear(), 0, 4);
-  return t.getFullYear() + '-' + String(1 + Math.round(((t - u) / 864e5 - 3 + (u.getDay() + 6) % 7) / 7)).padStart(2, '0');
-}
 function getAudFiltradas() {
   const v = id => document.getElementById(id).value;
   const fc = v('f-cliente'), fg = normAud(v('f-grupo')), fe = normAud(v('f-estilo')), fp = normAud(v('f-po')), fco = normAud(v('f-color'));
@@ -1671,10 +1678,11 @@ function tendenciaSemanal() {
     w.tot++; w.rech += r; if (w[a.ambito]) { w[a.ambito][0]++; w[a.ambito][1] += r; }
   });
   getFiltrados().forEach(r => {
-    if (r.statusCliente !== 'APROBADO_CLIENTE' && r.statusCliente !== 'RECHAZADO_CLIENTE') return;
-    const d = parseFechaLocal(r.fechaCliente); if (!d) return;
-    const k = semanaIso(d), c = C[k] = C[k] || { tot:0, rech:0 };
-    c.tot++; if (r.statusCliente === 'RECHAZADO_CLIENTE') c.rech++;
+    (MARCAS.get(r.id) || []).forEach(m => {
+      if (!m.semana_iso) return;
+      const c = C[m.semana_iso] = C[m.semana_iso] || { tot:0, rech:0 };
+      c.tot++; if (m.estatus === 'RECHAZADO_CLIENTE') c.rech++;
+    });
   });
   return { W, C, semanas: Object.keys(W).sort(), semanasCli: Object.keys(C).sort() };
 }
@@ -3004,7 +3012,7 @@ var AAU={
     var apr=0,rech=0,sin=0;R.forEach(function(r){if(r.estatusAuditoria==='APROBADO')apr++;else if(r.estatusAuditoria==='RECHAZADO')rech++;else sin++;});
     var el=elegiblesCliente(R),ac=0,rc=0,pe=0;el.forEach(function(r){if(r.statusCliente==='APROBADO_CLIENTE')ac++;else if(r.statusCliente==='RECHAZADO_CLIENTE')rc++;else pe++;});
     var pc=function(a,b){return b>0?a/b:null;};
-    var nota='% Aprobación auditoría final = aprobadas ÷ auditorías finales (interno y taller, sin Artes), con o sin packing; no usa los filtros de estatus. % Rechazo cliente = rechazadas ÷ marcadas en Estatus del Cliente. Lo demás cuenta líneas de packing según su última auditoría.';
+    var nota='% Aprobación auditoría final = aprobadas ÷ auditorías finales (interno y taller, sin Artes), con o sin packing; no usa los filtros de estatus. % Rechazo cliente = marcas de rechazo ÷ marcas en Estatus del Cliente (un rechazo cuenta aunque después se apruebe). Lo demás cuenta líneas de packing según su última auditoría.';
     var TT=tendenciaSemanal(),sm=function(o,k){return Object.keys(o).reduce(function(t,x){return t+o[x][k];},0);},kt=sm(TT.W,'tot'),kr=sm(TT.W,'rech'),ct=sm(TT.C,'tot'),cr=sm(TT.C,'rech');
     var res=[{titulo:'Indicadores — '+lbl,nota:nota,columnas:[{campo:'k',titulo:'Indicador',tipo:'texto'},{campo:'v',titulo:'Valor',tipo:'porcentaje'},{campo:'a',titulo:'Numerador',tipo:'entero'},{campo:'b',titulo:'Denominador',tipo:'entero'}],
       filas:[{k:'% Aprobación auditoría final',v:pc(kt-kr,kt),a:kt-kr,b:kt},{k:'% Rechazo cliente',v:pc(cr,ct),a:cr,b:ct}]},
@@ -3013,7 +3021,7 @@ var AAU={
     var S=tendenciaSemanal(),pcS=function(k){return 'Sem '+semCorta(k)+' · '+k.slice(0,4);};
     if(S.semanas.length)res.push({titulo:'Semana a semana · auditorías finales',nota:'Todas las auditorías finales por su fecha (interno y taller, sin Artes), con o sin packing cargado. No usa los filtros de estatus.',columnas:[{campo:'s',titulo:'Semana',tipo:'alfanumerico'},{campo:'t',titulo:'Auditorías',tipo:'entero'},{campo:'a',titulo:'Aprobadas',tipo:'entero'},{campo:'r',titulo:'Rechazadas',tipo:'entero'},{campo:'pa',titulo:'% Aprobación',tipo:'porcentaje'},{campo:'pr',titulo:'% Rechazo',tipo:'porcentaje'},{campo:'i',titulo:'Auditorías interno',tipo:'entero'},{campo:'pi',titulo:'% Rechazo interno',tipo:'porcentaje'},{campo:'l',titulo:'Auditorías taller',tipo:'entero'},{campo:'pl',titulo:'% Rechazo taller',tipo:'porcentaje'}],
       filas:S.semanas.map(function(k){var w=S.W[k];return {s:pcS(k),t:w.tot,a:w.tot-w.rech,r:w.rech,pa:pc(w.tot-w.rech,w.tot),pr:pc(w.rech,w.tot),i:w.INTERNO[0],pi:pc(w.INTERNO[1],w.INTERNO[0]),l:w.TALLER[0],pl:pc(w.TALLER[1],w.TALLER[0])};})});
-    if(S.semanasCli.length)res.push({titulo:'Semana a semana · estatus del cliente',nota:'Marcadas en Estatus del Cliente, por la semana en que se marcaron.',columnas:[{campo:'s',titulo:'Semana',tipo:'alfanumerico'},{campo:'t',titulo:'Marcadas',tipo:'entero'},{campo:'r',titulo:'Rechazadas',tipo:'entero'},{campo:'p',titulo:'% Rechazo del cliente',tipo:'porcentaje'}],
+    if(S.semanasCli.length)res.push({titulo:'Semana a semana · estatus del cliente',nota:'Marcas en Estatus del Cliente, por la semana en que se marcaron; un rechazo cuenta aunque después se apruebe.',columnas:[{campo:'s',titulo:'Semana',tipo:'alfanumerico'},{campo:'t',titulo:'Marcas',tipo:'entero'},{campo:'r',titulo:'Rechazadas',tipo:'entero'},{campo:'p',titulo:'% Rechazo del cliente',tipo:'porcentaje'}],
       filas:S.semanasCli.map(function(k){var c=S.C[k];return {s:pcS(k),t:c.tot,r:c.rech,p:pc(c.rech,c.tot)};})});
     var pcl={};R.forEach(function(r){var c=r.cliente||'—';var g=pcl[c]=pcl[c]||{t:0,a:0,r:0,ac:0,rc:0,pe:0};g.t++;if(r.estatusAuditoria==='APROBADO')g.a++;else if(r.estatusAuditoria==='RECHAZADO')g.r++;
       if(r.statusCliente==='APROBADO_CLIENTE')g.ac++;else if(r.statusCliente==='RECHAZADO_CLIENTE')g.rc++;else if(r.estatusAuditoria==='APROBADO')g.pe++;});
@@ -3022,9 +3030,9 @@ var AAU={
     var EA=function(r){return r.estatusAuditoria||'Sin auditar';},EC=function(r){return r.statusCliente==='APROBADO_CLIENTE'?'Aprobado cliente':r.statusCliente==='RECHAZADO_CLIENTE'?'Rechazado cliente':(r.estatusAuditoria==='APROBADO'?'Pendiente':null);};
     var t=function(v){return vacio(v)?null:v;};
     var det=R.map(function(r){return {fe:fechaDMY(r.fecha),se:t(r.semana),cl:t(r.cliente),g:t(r.grupo),e:t(r.estilo),op:t(r.op),po:t(r.po),co:t(r.color),cp:r.cantidadPedido||null,cl2:r.cantidadLista||null,pl:r.pctListo,pa:r.pctAuditado,
-      ea:EA(r),na:r.numAuditorias,ec:EC(r),fc:fechaDMY(r.fechaCliente)};});
+      ea:EA(r),na:r.numAuditorias,ec:EC(r),vr:rechazosCliente(r).length||null,fc:fechaDMY(r.fechaCliente)};});
     var cd=[{campo:'fe',titulo:'Fecha',tipo:'fecha'},{campo:'se',titulo:'Semana',tipo:'alfanumerico'},{campo:'cl',titulo:'Cliente',tipo:'texto',fija:1},{campo:'g',titulo:'Grupo',tipo:'alfanumerico',fija:1},{campo:'e',titulo:'Estilo',tipo:'alfanumerico',fija:1},{campo:'op',titulo:'OP',tipo:'alfanumerico'},{campo:'po',titulo:'PO',tipo:'alfanumerico',fija:1},{campo:'co',titulo:'Color',tipo:'texto',fija:1},
-      {campo:'cp',titulo:'Cantidad pedido',tipo:'entero'},{campo:'cl2',titulo:'Cantidad lista',tipo:'entero'},{campo:'pl',titulo:'% Listo',tipo:'porcentaje'},{campo:'pa',titulo:'% Auditado',tipo:'porcentaje'},{campo:'ea',titulo:'Estatus auditoría',tipo:'texto',fija:1},{campo:'na',titulo:'N° de auditorías',tipo:'entero',fija:1},{campo:'ec',titulo:'Estatus cliente',tipo:'texto'},{campo:'fc',titulo:'Fecha evaluación cliente',tipo:'fecha'}];
+      {campo:'cp',titulo:'Cantidad pedido',tipo:'entero'},{campo:'cl2',titulo:'Cantidad lista',tipo:'entero'},{campo:'pl',titulo:'% Listo',tipo:'porcentaje'},{campo:'pa',titulo:'% Auditado',tipo:'porcentaje'},{campo:'ea',titulo:'Estatus auditoría',tipo:'texto',fija:1},{campo:'na',titulo:'N° de auditorías',tipo:'entero',fija:1},{campo:'ec',titulo:'Estatus cliente',tipo:'texto'},{campo:'vr',titulo:'Veces rechazado por el cliente',tipo:'entero'},{campo:'fc',titulo:'Fecha evaluación cliente',tipo:'fecha'}];
     return libro({titulo:'Avances Auditoría · Packing',sub:lbl,formula:nota,origen:'Avances Auditoría · Calidad Manufactura',resumen:res,
       detalle:{columnas:sinVacias(cd,det),filas:det,congelarCols:3,nota:'Una fila por registro del filtro (grupo, estilo, PO y color), con su avance de empaque y sus estatus.'}});
   }
