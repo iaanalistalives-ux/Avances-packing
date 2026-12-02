@@ -1478,32 +1478,26 @@ function drawSpark(id, data, color) {
 }
 
 function renderKpis(filtrados) {
-  const { semanas, porSemana } = serieSemanal(filtrados);
-  const conDatos = semanas.filter(s => porSemana[s].tot > 0);
-
-  let apr=0, rech=0, sin=0, sinLista=0;
-  filtrados.forEach(r => {
-    if (r.estatusAuditoria === 'APROBADO') apr++;
-    else if (r.estatusAuditoria === 'RECHAZADO') rech++;
-    else sin++;
-    if (!r.cantidadLista) sinLista++;
-  });
-  const auditados = apr + rech;
+  /* Mismo cálculo que Tendencia: cada auditoría final por su fecha, y lo marcado en Estatus del Cliente. */
+  const T = tendenciaSemanal(), W = T.W, C = T.C;
+  const sumar = (o, k) => Object.values(o).reduce((t, x) => t + x[k], 0);
+  const auditados = sumar(W, 'tot'), rech = sumar(W, 'rech'), apr = auditados - rech;
   const tasaApr = auditados > 0 ? (apr/auditados*100) : 0;
-
-  const elegibles = elegiblesCliente(filtrados);
-  let ac=0, rc=0, pend=0;
-  elegibles.forEach(r => { if (r.statusCliente === 'APROBADO_CLIENTE') ac++; else if (r.statusCliente === 'RECHAZADO_CLIENTE') rc++; else pend++; });
-  const evaluadosCli = ac + rc;
+  const evaluadosCli = sumar(C, 'tot'), rc = sumar(C, 'rech');
   const tasaRechCli = evaluadosCli > 0 ? (rc/evaluadosCli*100) : 0;
 
-  let deltaApr = null, deltaRechCli = null;
-  if (conDatos.length >= 2) {
-    const u = conDatos[conDatos.length-1], p = conDatos[conDatos.length-2];
-    deltaApr = (porSemana[u].apr/porSemana[u].tot*100) - (porSemana[p].apr/porSemana[p].tot*100);
-    const uCliTot = porSemana[u].ac+porSemana[u].rc, pCliTot = porSemana[p].ac+porSemana[p].rc;
-    if (uCliTot>0 && pCliTot>0) deltaRechCli = (porSemana[u].rc/uCliTot*100) - (porSemana[p].rc/pCliTot*100);
-  }
+  let sin=0, sinLista=0;
+  filtrados.forEach(r => {
+    if (r.estatusAuditoria !== 'APROBADO' && r.estatusAuditoria !== 'RECHAZADO') sin++;
+    if (!r.cantidadLista) sinLista++;
+  });
+  const elegibles = elegiblesCliente(filtrados);
+  const pend = elegibles.filter(r => r.statusCliente !== 'APROBADO_CLIENTE' && r.statusCliente !== 'RECHAZADO_CLIENTE').length;
+
+  const serieApr = T.semanas.map(s => (W[s].tot - W[s].rech)/W[s].tot*100);
+  const serieCli = T.semanasCli.map(s => C[s].rech/C[s].tot*100);
+  const dif = a => a.length >= 2 ? a[a.length-1] - a[a.length-2] : null;
+  const deltaApr = dif(serieApr), deltaRechCli = dif(serieCli);
   const dHtml = (d, invertido) => {
     if (d === null || d === undefined || !isFinite(d)) return '';
     const bueno = invertido ? d < 0 : d > 0;
@@ -1514,33 +1508,30 @@ function renderKpis(filtrados) {
 
   const html = [];
   html.push(`<div class="kpi hero"><span class="banda"></span><div class="cuerpo">
-    <div class="l">% Aprobación interna</div>
-    <div class="row"><span class="v">${tasaApr.toFixed(1)}%</span>${dHtml(deltaApr,false)}</div>
-    <div class="s">${apr} de ${auditados} líneas de packing, según su última auditoría</div>
+    <div class="l">% Aprobación auditoría final</div>
+    <div class="row"><span class="v">${auditados>0?tasaApr.toFixed(1)+'%':'—'}</span>${dHtml(deltaApr,false)}</div>
+    <div class="s">${apr} de ${auditados} auditorías finales (interno y taller)</div>
     <div class="spark"><canvas id="spkApr"></canvas></div>
   </div></div>`);
   html.push(`<div class="kpi hero alert"><span class="banda"></span><div class="cuerpo">
     <div class="l">% Rechazo Cliente</div>
     <div class="row"><span class="v">${evaluadosCli>0?tasaRechCli.toFixed(1)+'%':'—'}</span>${dHtml(deltaRechCli,true)}</div>
-    <div class="s">${evaluadosCli>0?`${rc} de ${evaluadosCli} evaluados por el cliente`:'Sin evaluaciones de cliente en este filtro'}</div>
+    <div class="s">${evaluadosCli>0?`${rc} de ${evaluadosCli} marcados en Estatus del Cliente`:'Sin evaluaciones de cliente en este filtro'}</div>
     <div class="spark"><canvas id="spkRechCli"></canvas></div>
   </div></div>`);
-  html.push(`<div class="kpi"><span class="banda"></span><div class="cuerpo"><div class="l">Auditados (cerrados)</div>
-    <div class="row"><span class="v">${auditados}</span></div><div class="s">Aprobado + Rechazado</div></div></div>`);
+  html.push(`<div class="kpi"><span class="banda"></span><div class="cuerpo"><div class="l">Auditorías finales</div>
+    <div class="row"><span class="v">${auditados}</span></div><div class="s">${apr} aprobadas · ${rech} rechazadas</div></div></div>`);
   html.push(`<div class="kpi neutro"><span class="banda"></span><div class="cuerpo"><div class="l">Sin auditar</div>
-    <div class="row"><span class="v">${sin}</span></div><div class="s">de ${filtrados.length} registros</div></div></div>`);
+    <div class="row"><span class="v">${sin}</span></div><div class="s">de ${filtrados.length} líneas de packing</div></div></div>`);
   html.push(`<div class="kpi${pend>0?' alert':''}"><span class="banda"></span><div class="cuerpo"><div class="l">Pendientes de Cliente</div>
-    <div class="row"><span class="v">${pend}</span></div><div class="s">de ${elegibles.length} elegibles (Aprob. interno)</div></div></div>`);
+    <div class="row"><span class="v">${pend}</span></div><div class="s">de ${elegibles.length} líneas de packing con última auditoría aprobada</div></div></div>`);
   html.push(`<div class="kpi neutro"><span class="banda"></span><div class="cuerpo"><div class="l">Sin Cantidad Lista</div>
     <div class="row"><span class="v">${sinLista}</span></div><div class="s">todavía sin reporte de encajado subido</div></div></div>`);
 
   document.getElementById('kpis').innerHTML = html.join('');
 
-  const aprSerie = conDatos.slice(-10).map(s => porSemana[s].apr/porSemana[s].tot*100);
-  drawSpark('spkApr', aprSerie, '#10B981');
-  const rechCliSerie = conDatos.filter(s => (porSemana[s].ac+porSemana[s].rc)>0).slice(-10)
-    .map(s => porSemana[s].rc/(porSemana[s].ac+porSemana[s].rc)*100);
-  drawSpark('spkRechCli', rechCliSerie, '#DC2626');
+  drawSpark('spkApr', serieApr.slice(-10), '#10B981');
+  drawSpark('spkRechCli', serieCli.slice(-10), '#DC2626');
 }
 
 function renderInsight(filtrados) {
@@ -3013,10 +3004,11 @@ var AAU={
     var apr=0,rech=0,sin=0;R.forEach(function(r){if(r.estatusAuditoria==='APROBADO')apr++;else if(r.estatusAuditoria==='RECHAZADO')rech++;else sin++;});
     var el=elegiblesCliente(R),ac=0,rc=0,pe=0;el.forEach(function(r){if(r.statusCliente==='APROBADO_CLIENTE')ac++;else if(r.statusCliente==='RECHAZADO_CLIENTE')rc++;else pe++;});
     var pc=function(a,b){return b>0?a/b:null;};
-    var nota='% Aprobación interna = líneas de packing aprobadas ÷ líneas auditadas, según su última auditoría. % Rechazo cliente = rechazadas por el cliente ÷ evaluadas por el cliente; solo cuentan los registros aprobados internamente.';
+    var nota='% Aprobación auditoría final = aprobadas ÷ auditorías finales (interno y taller, sin Artes), con o sin packing; no usa los filtros de estatus. % Rechazo cliente = rechazadas ÷ marcadas en Estatus del Cliente. Lo demás cuenta líneas de packing según su última auditoría.';
+    var TT=tendenciaSemanal(),sm=function(o,k){return Object.keys(o).reduce(function(t,x){return t+o[x][k];},0);},kt=sm(TT.W,'tot'),kr=sm(TT.W,'rech'),ct=sm(TT.C,'tot'),cr=sm(TT.C,'rech');
     var res=[{titulo:'Indicadores — '+lbl,nota:nota,columnas:[{campo:'k',titulo:'Indicador',tipo:'texto'},{campo:'v',titulo:'Valor',tipo:'porcentaje'},{campo:'a',titulo:'Numerador',tipo:'entero'},{campo:'b',titulo:'Denominador',tipo:'entero'}],
-      filas:[{k:'% Aprobación interna',v:pc(apr,apr+rech),a:apr,b:apr+rech},{k:'% Rechazo cliente',v:pc(rc,ac+rc),a:rc,b:ac+rc}]},
-      {titulo:'Conteo de registros',columnas:[{campo:'k',titulo:'Estado',tipo:'texto'},{campo:'n',titulo:'Registros',tipo:'entero'}],
+      filas:[{k:'% Aprobación auditoría final',v:pc(kt-kr,kt),a:kt-kr,b:kt},{k:'% Rechazo cliente',v:pc(cr,ct),a:cr,b:ct}]},
+      {titulo:'Conteo de líneas de packing',columnas:[{campo:'k',titulo:'Estado',tipo:'texto'},{campo:'n',titulo:'Registros',tipo:'entero'}],
         filas:[{k:'Registros en el filtro',n:R.length},{k:'Aprobados en auditoría',n:apr},{k:'Rechazados en auditoría',n:rech},{k:'Sin auditar',n:sin},{k:'Aprobados por el cliente',n:ac},{k:'Rechazados por el cliente',n:rc},{k:'Pendientes de evaluación del cliente',n:pe},{k:'Sin cantidad lista (sin reporte de encajado)',n:R.filter(function(r){return !r.cantidadLista;}).length}]}];
     var S=tendenciaSemanal(),pcS=function(k){return 'Sem '+semCorta(k)+' · '+k.slice(0,4);};
     if(S.semanas.length)res.push({titulo:'Semana a semana · auditorías finales',nota:'Todas las auditorías finales por su fecha (interno y taller, sin Artes), con o sin packing cargado. No usa los filtros de estatus.',columnas:[{campo:'s',titulo:'Semana',tipo:'alfanumerico'},{campo:'t',titulo:'Auditorías',tipo:'entero'},{campo:'a',titulo:'Aprobadas',tipo:'entero'},{campo:'r',titulo:'Rechazadas',tipo:'entero'},{campo:'pa',titulo:'% Aprobación',tipo:'porcentaje'},{campo:'pr',titulo:'% Rechazo',tipo:'porcentaje'},{campo:'i',titulo:'Auditorías interno',tipo:'entero'},{campo:'pi',titulo:'% Rechazo interno',tipo:'porcentaje'},{campo:'l',titulo:'Auditorías taller',tipo:'entero'},{campo:'pl',titulo:'% Rechazo taller',tipo:'porcentaje'}],
