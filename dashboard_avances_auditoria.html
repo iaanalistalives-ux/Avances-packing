@@ -956,18 +956,30 @@ body.verAbierta{overflow:hidden}
     <!-- TAB 1: TENDENCIA -->
     <div class="tabpane" id="pane-1">
       <div class="grid">
-        <div class="panel col12">
+        <div class="panel col12" id="panelTend">
           <span class="tira resultado"></span>
           <div class="pt" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
-            <span>% Aprobación interna y % Rechazo Cliente por semana</span>
+            <span>% Aprobación y % Rechazo de las auditorías finales, por semana</span>
             <select id="tendencia-rango">
               <option value="todas">Todas las semanas</option>
               <option value="8">Últimas 8</option>
-              <option value="12">Últimas 12</option>
+              <option value="12" selected>Últimas 12</option>
             </select>
           </div>
-          <div class="ph">% Aprobación sobre auditorías cerradas (Aprobado+Rechazado) · % Rechazo Cliente sobre lo evaluado por el cliente, ambos por semana</div>
+          <div class="ph">Sobre todas las auditorías finales hechas en la semana (interno y taller, sin Artes), por fecha de auditoría y con o sin packing cargado; debajo de cada semana, cuántas fueron. No usa los filtros de estatus</div>
           <div class="cwrap tall"><canvas id="chartTendencia"></canvas></div>
+        </div>
+        <div class="panel col12" id="panelTendAmb">
+          <span class="tira resultado"></span>
+          <div class="pt">% Rechazo por semana: interno y taller</div>
+          <div class="ph">Rechazadas ÷ auditorías finales de cada ámbito en la semana (por fecha de auditoría); debajo de cada semana: auditorías interno / taller</div>
+          <div class="cwrap tall"><canvas id="chartTendAmb"></canvas></div>
+        </div>
+        <div class="panel col12" id="panelTendCli">
+          <span class="tira cliente"></span>
+          <div class="pt">% Rechazo del cliente por semana</div>
+          <div class="ph">Rechazadas ÷ marcadas en Estatus del Cliente, por la semana en que se marcaron; debajo de cada semana, cuántas fueron</div>
+          <div class="cwrap tall"><canvas id="chartTendCli"></canvas></div>
         </div>
       </div>
     </div>
@@ -1104,6 +1116,8 @@ function sbVista(vista) {
   return paso(0);
 }
 function sbRpc(fn, args) { return sbPedir('/rest/v1/rpc/' + fn, args || {}); }
+/* Una fila por auditoría final, con su fecha real (Tendencia). */
+let AUDITS = [];
 function sbNum(v) { return (v === null || v === undefined) ? null : Number(v); }
 function sbSemana(s) { return (typeof s === 'string' && /^-?\d+(\.\d+)?$/.test(s)) ? Number(s) : s; }
 function sbAviso(e) { try { console.warn('Supabase no respondió; se usa el Apps Script.', e); } catch (_) {} }
@@ -1167,7 +1181,7 @@ Chart.defaults.plugins.tooltip.padding = 10;
 Chart.defaults.plugins.tooltip.cornerRadius = 6;
 if (window.matchMedia('(max-width:600px)').matches) { Chart.defaults.font.size = 11; }
 
-let chartDonut, chartDonutCliente, chartTendencia;
+let chartDonut, chartDonutCliente;
 const sparkCharts = {};
 
 const etiquetasTendencia = {
@@ -1190,7 +1204,7 @@ const etiquetasTendencia = {
         ctx.save();
         ctx.font = '700 11px Calibri, Arial, sans-serif';
         const w = ctx.measureText(txt).width;
-        const x = pt.x, y = pt.y + (ds.etiquetaAbajo ? 20 : -18);
+        const x = pt.x, y = pt.y + ((typeof ds.etiquetaAbajo === 'function' ? ds.etiquetaAbajo(i) : ds.etiquetaAbajo) ? 20 : -18);
         ctx.beginPath();
         const rx = x - w/2 - 6, ry = y - 9, rw = w + 12, rh = 18, r = 9;
         ctx.moveTo(rx + r, ry);
@@ -1265,7 +1279,11 @@ function cargarDatos() {
     document.getElementById('loading').innerHTML =
       '⚠ No se pudieron leer los datos de Supabase. Recarga con Ctrl+Shift+R; si sigue, vuelve a entrar al portal.';
   };
-  sbCompleto().then(r => { if (!resuelto && window[callbackName]) window[callbackName](r); },
+  Promise.all([sbCompleto(), sbVista('publico_encajado_auditorias')]).then(([r, a]) => {
+    AUDITS = a.map(x => ({ semana: x.semana_iso, mesKey: String(x.fecha || '').slice(0, 7), grupo: x.grupo, cliente: clienteDeGrupo(x.grupo),
+      estilo: x.estilo, pos: x.po.split(', ').map(normAud), colores: x.color.split(', ').map(normAud), ambito: x.ambito, resultado: x.resultado,
+      po: x.po, color: x.color })).filter(x => x.semana);
+    if (!resuelto && window[callbackName]) window[callbackName](r); },
                     e => { sbAviso(e); usarGas(); });
   setTimeout(() => {
     if (resuelto) return;
@@ -1276,13 +1294,15 @@ function cargarDatos() {
 
 function poblarFiltros() {
   const unique = (arr) => [...new Set(arr.filter(Boolean))].sort();
-  fillSelect('f-cliente', unique(DATOS.map(r=>r.cliente)));
-  fillSelect('f-grupo', unique(DATOS.map(r=>r.grupo)));
-  fillSelect('f-estilo', unique(DATOS.map(r=>r.estilo)));
-  fillSelect('f-po', unique(DATOS.map(r=>r.po)));
-  fillSelect('f-color', unique(DATOS.map(r=>r.color)));
-  fillSelect('f-semana', unique(DATOS.map(r=>r.semana)).sort((a,b)=>parseFloat(a)-parseFloat(b)), s => 'Sem ' + s);
-  const mesesUnicos = [...new Map(DATOS.filter(r=>r.mesKey).map(r=>[r.mesKey, r.mesLabel])).entries()].sort((a,b) => a[0].localeCompare(b[0]));
+  /* Lo auditado que todavía no tiene packing también se puede elegir (solo afecta a Tendencia). */
+  const conAud = (base, extra) => { const ya = new Set(base.map(normAud)); extra.forEach(v => { const k = normAud(v); if (k && !ya.has(k)) { ya.add(k); base.push(v); } }); return unique(base); };
+  fillSelect('f-cliente', conAud(DATOS.map(r=>r.cliente), AUDITS.map(a=>a.cliente)));
+  fillSelect('f-grupo', conAud(DATOS.map(r=>r.grupo), AUDITS.map(a=>a.grupo)));
+  fillSelect('f-estilo', conAud(DATOS.map(r=>r.estilo), AUDITS.map(a=>a.estilo)));
+  fillSelect('f-po', conAud(DATOS.map(r=>r.po), AUDITS.flatMap(a=>a.po.split(', '))));
+  fillSelect('f-color', conAud(DATOS.map(r=>r.color), AUDITS.flatMap(a=>a.color.split(', '))));
+  fillSelect('f-semana', conAud(DATOS.map(r=>r.semana), AUDITS.map(a=>semCorta(a.semana))).sort((a,b)=>parseFloat(a)-parseFloat(b)), s => 'Sem ' + s);
+  const mesesUnicos = [...new Map(DATOS.filter(r=>r.mesKey).map(r=>[r.mesKey, r.mesLabel]).concat(AUDITS.filter(a=>a.mesKey).map(a=>[a.mesKey, MESES_ES[parseInt(a.mesKey.slice(5))-1]+' '+a.mesKey.slice(0,4)]))).entries()].sort((a,b) => a[0].localeCompare(b[0]));
   const selMes = document.getElementById('f-mes');
   mesesUnicos.forEach(([key, label]) => {
     const opt = document.createElement('option');
@@ -1496,7 +1516,7 @@ function renderKpis(filtrados) {
   html.push(`<div class="kpi hero"><span class="banda"></span><div class="cuerpo">
     <div class="l">% Aprobación interna</div>
     <div class="row"><span class="v">${tasaApr.toFixed(1)}%</span>${dHtml(deltaApr,false)}</div>
-    <div class="s">${apr} de ${auditados} auditorías cerradas</div>
+    <div class="s">${apr} de ${auditados} líneas de packing, según su última auditoría</div>
     <div class="spark"><canvas id="spkApr"></canvas></div>
   </div></div>`);
   html.push(`<div class="kpi hero alert"><span class="banda"></span><div class="cuerpo">
@@ -1636,50 +1656,77 @@ function renderTabla(filtrados) {
     </tr>`).join('') || `<tr><td colspan="13" style="text-align:center;color:var(--stone);padding:20px;">No hay registros para este filtro. Cambia los filtros de arriba.</td></tr>`;
 }
 
-function renderTendencia() {
-  const filtrados = getFiltrados();
-  const { semanas, porSemana } = serieSemanal(filtrados);
-  let sems = semanas.filter(s => porSemana[s].tot > 0 || (porSemana[s].ac+porSemana[s].rc)>0);
-  const rango = document.getElementById('tendencia-rango').value;
-  if (rango !== 'todas') sems = sems.slice(-parseInt(rango));
-
-  const wrap = document.getElementById('pane-1').querySelector('.panel');
+/* ---- Tendencia (02/12/2026): cada auditoría final por su fecha, no la línea de packing con su último resultado ---- */
+function normAud(v) { return String(v || '').trim().toUpperCase().replace(/\s+/g, ' '); }
+function semCorta(k) { return String(parseInt(k.slice(5))); }
+function semanaIso(d) {
+  const t = new Date(d.getFullYear(), d.getMonth(), d.getDate()); t.setDate(t.getDate() + 3 - (t.getDay() + 6) % 7);
+  const u = new Date(t.getFullYear(), 0, 4);
+  return t.getFullYear() + '-' + String(1 + Math.round(((t - u) / 864e5 - 3 + (u.getDay() + 6) % 7) / 7)).padStart(2, '0');
+}
+function getAudFiltradas() {
+  const v = id => document.getElementById(id).value;
+  const fc = v('f-cliente'), fg = normAud(v('f-grupo')), fe = normAud(v('f-estilo')), fp = normAud(v('f-po')), fco = normAud(v('f-color'));
+  const fs = v('f-search').toLowerCase().trim(), fsem = v('f-semana'), fmes = v('f-mes');
+  return AUDITS.filter(a => (!fc || a.cliente === fc) && (!fg || normAud(a.grupo) === fg) && (!fe || normAud(a.estilo) === fe)
+    && (!fp || a.pos.includes(fp)) && (!fco || a.colores.includes(fco)) && (!fs || a.estilo.toLowerCase().includes(fs))
+    && (!fsem || semCorta(a.semana) === fsem) && (!fmes || a.mesKey === fmes));
+}
+function tendenciaSemanal() {
+  const W = {}, C = {};
+  getAudFiltradas().forEach(a => {
+    const w = W[a.semana] = W[a.semana] || { tot:0, rech:0, INTERNO:[0,0], TALLER:[0,0] };
+    const r = a.resultado === 'RECHAZADO' ? 1 : 0;
+    w.tot++; w.rech += r; if (w[a.ambito]) { w[a.ambito][0]++; w[a.ambito][1] += r; }
+  });
+  getFiltrados().forEach(r => {
+    if (r.statusCliente !== 'APROBADO_CLIENTE' && r.statusCliente !== 'RECHAZADO_CLIENTE') return;
+    const d = parseFechaLocal(r.fechaCliente); if (!d) return;
+    const k = semanaIso(d), c = C[k] = C[k] || { tot:0, rech:0 };
+    c.tot++; if (r.statusCliente === 'RECHAZADO_CLIENTE') c.rech++;
+  });
+  return { W, C, semanas: Object.keys(W).sort(), semanasCli: Object.keys(C).sort() };
+}
+const chartsTend = {};
+function dibujarTend(panelId, canvasId, sems, n, series, tope) {
+  const panel = document.getElementById(panelId), cw = panel.querySelector('.cwrap');
+  let nota = panel.querySelector('.emptynote');
+  if (chartsTend[canvasId]) { chartsTend[canvasId].destroy(); delete chartsTend[canvasId]; }
   if (sems.length < 2) {
-    wrap.querySelector('.cwrap').style.display = 'none';
-    if (!wrap.querySelector('.emptynote')) {
-      const p = document.createElement('div'); p.className='emptynote'; p.style.cssText='color:var(--stone);padding:20px 0;';
-      p.textContent = 'Menos de dos semanas con datos en este filtro: no se dibuja una tendencia.';
-      wrap.appendChild(p);
-    }
+    cw.style.display = 'none';
+    if (!nota) { nota = document.createElement('div'); nota.className = 'emptynote'; nota.style.cssText = 'color:var(--stone);padding:20px 0;'; panel.appendChild(nota); }
+    nota.textContent = 'Menos de dos semanas con datos en este filtro: no se dibuja una tendencia.';
     return;
   }
-  const old = wrap.querySelector('.emptynote'); if (old) old.remove();
-  wrap.querySelector('.cwrap').style.display = '';
-
-  const dataApr = sems.map(s => porSemana[s].tot>0 ? porSemana[s].apr/porSemana[s].tot*100 : null);
-  const dataRechCli = sems.map(s => (porSemana[s].ac+porSemana[s].rc)>0 ? porSemana[s].rc/(porSemana[s].ac+porSemana[s].rc)*100 : null);
-
-  const ctx = document.getElementById('chartTendencia').getContext('2d');
-  if (chartTendencia) chartTendencia.destroy();
-  chartTendencia = new Chart(ctx, {
+  if (nota) nota.remove();
+  cw.style.display = '';
+  chartsTend[canvasId] = new Chart(document.getElementById(canvasId).getContext('2d'), {
     type: 'line',
-    data: { labels: sems.map(s=>'Sem '+s), datasets: [
-      { label:'% Aprobación interna', data: dataApr, borderColor:'#10B981', borderWidth:3.5, tension:.3, fill:true,
-        backgroundColor: c => { const {chartArea}=c.chart; if(!chartArea) return 'transparent';
-          const g=c.chart.ctx.createLinearGradient(0,chartArea.top,0,chartArea.bottom); g.addColorStop(0,'rgba(16,185,129,.18)'); g.addColorStop(1,'rgba(255,255,255,0)'); return g; },
-        pointRadius:5, pointHoverRadius:8, pointBackgroundColor:'#10B981', pointBorderColor:'#fff', pointBorderWidth:2.5 },
-      { label:'% Rechazo Cliente', data: dataRechCli, borderColor:'#DC2626', borderWidth:3.5, tension:.3, fill:false,
-        pointRadius:5, pointHoverRadius:8, pointBackgroundColor:'#DC2626', pointBorderColor:'#fff', pointBorderWidth:2.5, etiquetaAbajo:true }
-    ]},
-    options: {
-      animation: { duration:900, easing:'easeOutCubic', delay: c => (c.type==='data'&&c.mode==='default')?c.dataIndex*45:0 },
-      layout: { padding: { top: 34, bottom: 22 } },
+    data: { labels: sems.map(s => ['Sem ' + semCorta(s), n(s)]), datasets: series.map(x => ({
+      label: x.t, data: sems.map(x.f), borderColor: x.c, borderWidth: 3, tension: .3, fill: false, spanGaps: true, etiquetaAbajo: x.abajo ? i => x.abajo(sems[i]) : false, sinEtiquetas: !!x.abajo && window.matchMedia('(max-width:700px)').matches,
+      pointRadius: 4.5, pointHoverRadius: 7, pointBackgroundColor: x.c, pointBorderColor: '#fff', pointBorderWidth: 2 })) },
+    options: { layout: { padding: { top: 34, bottom: 22, right: 16 } },
       plugins: { legend: { position:'bottom', labels:{ boxWidth:12, usePointStyle:true } },
+        tooltip: { callbacks: { label: c => { const x = series[c.datasetIndex]; return x.t + ': ' + (c.raw === null ? '—' : c.raw.toFixed(1) + '%') + ' · ' + x.d(sems[c.dataIndex]); } } },
         etiquetasTendencia: { fmt: v => v.toFixed(1)+'%' } },
-      scales: { y:{ min:0, max:100, ticks:{ callback:v=>v+'%' }, grid:{ color:'#F1F6F4' } }, x:{ grid:{ display:false } } }
-    },
+      scales: { y:{ min:0, max: tope || 100, ticks:{ callback:v=>v+'%' }, grid:{ color:'#F1F6F4' } }, x:{ offset:true, ticks:{ padding:20 }, grid:{ display:false } } } },
     plugins: [etiquetasTendencia]
   });
+}
+function renderTendencia() {
+  const T = tendenciaSemanal(), rango = document.getElementById('tendencia-rango').value;
+  const corte = l => rango === 'todas' ? l : l.slice(-parseInt(rango));
+  const pc = (a, b) => b > 0 ? a / b * 100 : null, sems = corte(T.semanas), cli = corte(T.semanasCli), W = T.W, C = T.C;
+  dibujarTend('panelTend', 'chartTendencia', sems, s => W[s].tot + ' aud.', [
+    { t:'% Aprobación', c:'#0F7A5A', f:s => pc(W[s].tot - W[s].rech, W[s].tot), d:s => (W[s].tot - W[s].rech) + ' de ' + W[s].tot },
+    { t:'% Rechazo', c:'#DC2626', f:s => pc(W[s].rech, W[s].tot), d:s => W[s].rech + ' de ' + W[s].tot }]);
+  const pI = s => pc(W[s].INTERNO[1], W[s].INTERNO[0]), pT = s => pc(W[s].TALLER[1], W[s].TALLER[0]);
+  const alto = Math.min(100, Math.max(20, Math.ceil((Math.max(0, ...sems.map(pI), ...sems.map(pT)) + 5) / 10) * 10));
+  dibujarTend('panelTendAmb', 'chartTendAmb', sems, s => W[s].INTERNO[0] + ' / ' + W[s].TALLER[0], [
+    { t:'% Rechazo interno', c:'#2F6FB5', abajo:s => pT(s) !== null && pI(s) < pT(s), f:pI, d:s => W[s].INTERNO[1] + ' de ' + W[s].INTERNO[0] },
+    { t:'% Rechazo taller', c:'#E07B00', abajo:s => pI(s) !== null && pT(s) <= pI(s), f:pT, d:s => W[s].TALLER[1] + ' de ' + W[s].TALLER[0] }], alto);
+  dibujarTend('panelTendCli', 'chartTendCli', cli, s => C[s].tot + ' marc.', [
+    { t:'% Rechazo del cliente', c:'#DC2626', f:s => pc(C[s].rech, C[s].tot), d:s => C[s].rech + ' de ' + C[s].tot }]);
 }
 
 function renderDonut(filtrados) {
@@ -2966,14 +3013,16 @@ var AAU={
     var apr=0,rech=0,sin=0;R.forEach(function(r){if(r.estatusAuditoria==='APROBADO')apr++;else if(r.estatusAuditoria==='RECHAZADO')rech++;else sin++;});
     var el=elegiblesCliente(R),ac=0,rc=0,pe=0;el.forEach(function(r){if(r.statusCliente==='APROBADO_CLIENTE')ac++;else if(r.statusCliente==='RECHAZADO_CLIENTE')rc++;else pe++;});
     var pc=function(a,b){return b>0?a/b:null;};
-    var nota='% Aprobación interna = aprobadas ÷ auditorías cerradas (aprobadas + rechazadas). % Rechazo cliente = rechazadas por el cliente ÷ evaluadas por el cliente; solo cuentan los registros aprobados internamente.';
+    var nota='% Aprobación interna = líneas de packing aprobadas ÷ líneas auditadas, según su última auditoría. % Rechazo cliente = rechazadas por el cliente ÷ evaluadas por el cliente; solo cuentan los registros aprobados internamente.';
     var res=[{titulo:'Indicadores — '+lbl,nota:nota,columnas:[{campo:'k',titulo:'Indicador',tipo:'texto'},{campo:'v',titulo:'Valor',tipo:'porcentaje'},{campo:'a',titulo:'Numerador',tipo:'entero'},{campo:'b',titulo:'Denominador',tipo:'entero'}],
       filas:[{k:'% Aprobación interna',v:pc(apr,apr+rech),a:apr,b:apr+rech},{k:'% Rechazo cliente',v:pc(rc,ac+rc),a:rc,b:ac+rc}]},
       {titulo:'Conteo de registros',columnas:[{campo:'k',titulo:'Estado',tipo:'texto'},{campo:'n',titulo:'Registros',tipo:'entero'}],
         filas:[{k:'Registros en el filtro',n:R.length},{k:'Aprobados en auditoría',n:apr},{k:'Rechazados en auditoría',n:rech},{k:'Sin auditar',n:sin},{k:'Aprobados por el cliente',n:ac},{k:'Rechazados por el cliente',n:rc},{k:'Pendientes de evaluación del cliente',n:pe},{k:'Sin cantidad lista (sin reporte de encajado)',n:R.filter(function(r){return !r.cantidadLista;}).length}]}];
-    var S=serieSemanal(R);
-    if(S.semanas.length)res.push({titulo:'Semana a semana',columnas:[{campo:'s',titulo:'Semana',tipo:'alfanumerico'},{campo:'t',titulo:'Auditorías cerradas',tipo:'entero'},{campo:'a',titulo:'Aprobadas',tipo:'entero'},{campo:'pa',titulo:'% Aprobación interna',tipo:'porcentaje'},{campo:'ac',titulo:'Aprobadas por cliente',tipo:'entero'},{campo:'rc',titulo:'Rechazadas por cliente',tipo:'entero'},{campo:'pr',titulo:'% Rechazo cliente',tipo:'porcentaje'}],
-      filas:S.semanas.map(function(s){var w=S.porSemana[s];return {s:s,t:w.tot,a:w.apr,pa:pc(w.apr,w.tot),ac:w.ac,rc:w.rc,pr:pc(w.rc,w.ac+w.rc)};})});
+    var S=tendenciaSemanal(),pcS=function(k){return 'Sem '+semCorta(k)+' · '+k.slice(0,4);};
+    if(S.semanas.length)res.push({titulo:'Semana a semana · auditorías finales',nota:'Todas las auditorías finales por su fecha (interno y taller, sin Artes), con o sin packing cargado. No usa los filtros de estatus.',columnas:[{campo:'s',titulo:'Semana',tipo:'alfanumerico'},{campo:'t',titulo:'Auditorías',tipo:'entero'},{campo:'a',titulo:'Aprobadas',tipo:'entero'},{campo:'r',titulo:'Rechazadas',tipo:'entero'},{campo:'pa',titulo:'% Aprobación',tipo:'porcentaje'},{campo:'pr',titulo:'% Rechazo',tipo:'porcentaje'},{campo:'i',titulo:'Auditorías interno',tipo:'entero'},{campo:'pi',titulo:'% Rechazo interno',tipo:'porcentaje'},{campo:'l',titulo:'Auditorías taller',tipo:'entero'},{campo:'pl',titulo:'% Rechazo taller',tipo:'porcentaje'}],
+      filas:S.semanas.map(function(k){var w=S.W[k];return {s:pcS(k),t:w.tot,a:w.tot-w.rech,r:w.rech,pa:pc(w.tot-w.rech,w.tot),pr:pc(w.rech,w.tot),i:w.INTERNO[0],pi:pc(w.INTERNO[1],w.INTERNO[0]),l:w.TALLER[0],pl:pc(w.TALLER[1],w.TALLER[0])};})});
+    if(S.semanasCli.length)res.push({titulo:'Semana a semana · estatus del cliente',nota:'Marcadas en Estatus del Cliente, por la semana en que se marcaron.',columnas:[{campo:'s',titulo:'Semana',tipo:'alfanumerico'},{campo:'t',titulo:'Marcadas',tipo:'entero'},{campo:'r',titulo:'Rechazadas',tipo:'entero'},{campo:'p',titulo:'% Rechazo del cliente',tipo:'porcentaje'}],
+      filas:S.semanasCli.map(function(k){var c=S.C[k];return {s:pcS(k),t:c.tot,r:c.rech,p:pc(c.rech,c.tot)};})});
     var pcl={};R.forEach(function(r){var c=r.cliente||'—';var g=pcl[c]=pcl[c]||{t:0,a:0,r:0,ac:0,rc:0,pe:0};g.t++;if(r.estatusAuditoria==='APROBADO')g.a++;else if(r.estatusAuditoria==='RECHAZADO')g.r++;
       if(r.statusCliente==='APROBADO_CLIENTE')g.ac++;else if(r.statusCliente==='RECHAZADO_CLIENTE')g.rc++;else if(r.estatusAuditoria==='APROBADO')g.pe++;});
     res.push({titulo:'Por cliente',nota:'% de aprobación interna sobre las auditorías cerradas de cada cliente.',columnas:[{campo:'k',titulo:'Cliente',tipo:'texto'},{campo:'t',titulo:'Registros',tipo:'entero'},{campo:'au',titulo:'Auditados',tipo:'entero'},{campo:'p',titulo:'% Aprobación interna',tipo:'porcentaje'},{campo:'ac',titulo:'Aprobados cliente',tipo:'entero'},{campo:'rc',titulo:'Rechazados cliente',tipo:'entero'},{campo:'pe',titulo:'Pendientes cliente',tipo:'entero'}],
