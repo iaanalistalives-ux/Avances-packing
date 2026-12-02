@@ -2680,6 +2680,52 @@ button.lsTemaBtn .lsTemaTxt{display:none;font-size:13px;font-weight:700}
   inicio();
 }catch(e){try{document.documentElement.classList.remove('lsTemaPrep');}catch(_){}}})();</script>
 <!-- ===== fin lives-tema v1 (final) ===== -->
+<script>window.LS_BOT={pagina:(function(){try{return window.parent!==window&&window.parent.location.host===location.host;}catch(e){return false;}})()?'':'AVP-VER',llave:'sb_publishable_1g-n6UT70EUlNAo8Lyc04w_jKR4LpXZ',botones:{"AVP-DAS": "a[href=\"./dashboard_avances_auditoria.html\"]", "AVP-STA": "a[href=\"./estatus_cliente_lives.html\"]", "AVP-SUB": "a[href^=\"./carga_encajado\"]", "AVP-XLS": "button[onclick=\"exportarExcel()\"]", "AVP-IMP": "button[onclick=\"window.print()\"]"}};</script>
+<!-- ===== lives-botones v1 · 2026-12-02 · control de botones por persona (bot_api). La pantalla declara window.LS_BOT = {pagina, botones:{CODIGO:selector}}.
+     Esconde lo apagado y anota el uso. Si la base no responde, todo se ve. No reemplaza los permisos de guardar. ===== -->
+<script id="lsBotJs">(function(){
+  'use strict';
+  if (window.__lsBot || !window.LS_BOT) return; window.__lsBot = true;
+  var URLB = 'https://xxfufpddgoyhbotjmaiy.supabase.co/rest/v1/rpc/bot_api', C = window.LS_BOT, B = C.botones || {}, dicho = {};
+  var q = ''; try{ q = new URLSearchParams(location.search).get('usuario') || ''; }catch(e){}
+  function sup(){ try{ return !!(window.LIVES_SESION && window.LIVES_SESION.supervision()); }catch(e){ return false; } }
+  function pedir(accion, datos){
+    if (q) datos.usuario = q;
+    return fetch(URLB, { method:'POST', headers:{ apikey:C.llave, 'Content-Type':'application/json' }, keepalive:true,
+      body:JSON.stringify({ p_accion:accion, p_datos:datos }) }).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; });
+  }
+  function uso(c){ if (dicho[c] || sup()) return; dicho[c] = 1; pedir('uso', { codigo:c }); }
+  document.addEventListener('click', function(ev){
+    var t = ev.target; if (!ev.isTrusted || !t || !t.closest) return;
+    for (var c in B) if (t.closest(B[c])) uso(c);
+  }, true);
+  function cerrarPagina(){
+    var d = document.createElement('div'); d.id = 'lsBotNo'; d.setAttribute('role', 'alert');
+    d.style.cssText = 'position:fixed;inset:0;z-index:99990;background:#F1F6F4;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;font:600 17px Calibri,Arial,sans-serif;color:#0E3B36';
+    d.textContent = 'No tienes permiso para ver esta pantalla.';
+    document.body.appendChild(d); document.body.style.overflow = 'hidden';
+  }
+  function aplicar(l){
+    var s = l.map(function(c){ return B[c]; }).filter(Boolean);
+    if (s.length){
+      var st = document.createElement('style'); st.id = 'lsBotCss';
+      st.textContent = s.join(',') + '{display:none!important}'; document.head.appendChild(st);
+      /* si la pestaña abierta quedó escondida, se pasa a la primera visible */
+      Array.prototype.forEach.call(document.querySelectorAll(s.join(',')), function(e){
+        if (!e.classList.contains('active') && !e.classList.contains('on')) return;
+        var v = Array.prototype.filter.call(e.parentNode.children, function(x){ return x.tagName === e.tagName && getComputedStyle(x).display !== 'none'; })[0];
+        if (v) v.click();
+      });
+    }
+    if (C.pagina && l.indexOf(C.pagina) >= 0) cerrarPagina();
+  }
+  function ir(){
+    if (C.pagina) uso(C.pagina);
+    pedir('mis', {}).then(function(r){ if (r && r.ok && r.apagados && r.apagados.length) aplicar(r.apagados); });
+  }
+  if (document.body) ir(); else document.addEventListener('DOMContentLoaded', ir);
+})();</script>
+<!-- ===== fin lives-botones v1 ===== -->
 <!-- ===== lives-actualizar v2 · 2026-10-12 · aviso de versión nueva OBLIGATORIO (común a todas las herramientas).
      Revisa cada 3 minutos (y al volver a la pestaña) si el archivo publicado cambió. Si cambió, tapa la
      herramienta con un aviso que no se puede cerrar: un solo botón, "Actualizar". En celular ocupa toda la
