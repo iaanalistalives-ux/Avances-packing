@@ -443,7 +443,8 @@ html.lsDecide{background:#F1F6F4}
   function enPortalNuevo(){
     if (window.top === window) return false;
     var anc = '';
-    try{ var ao = location.ancestorOrigins; if (ao && ao.length) anc = ao[ao.length - 1]; }catch(e){}
+    /* 04/12/2026: vale cualquier ventana de afuera que sea app.lives.com.pe (no solo la de más afuera), para que funcione también dentro de un visor tipo celular. */
+    try{ var ao = location.ancestorOrigins; if (ao) for (var i = 0; i < ao.length; i++){ if (/^https:\/\/app\.lives\.com\.pe$/.test(ao[i])) anc = ao[i]; } }catch(e){}
     var ref = ''; try{ ref = document.referrer || ''; }catch(e){}
     return /^https:\/\/app\.lives\.com\.pe(\/|$)/.test(anc) || /^https:\/\/app\.lives\.com\.pe(\/|$)/.test(ref);
   }
@@ -555,7 +556,8 @@ html.lsPoOn body>*:not(#lsPo){visibility:hidden!important}
   function enPortal(){
     if (window.top === window) return false;
     var anc = '', ref = '';
-    try{ var ao = location.ancestorOrigins; if (ao && ao.length) anc = ao[ao.length - 1]; }catch(e){}
+    /* 04/12/2026: vale cualquier ventana de afuera que sea app.lives.com.pe (no solo la de más afuera), para que funcione también dentro de un visor tipo celular. */
+    try{ var ao = location.ancestorOrigins; if (ao) for (var i = 0; i < ao.length; i++){ if (/^https:\/\/app\.lives\.com\.pe$/.test(ao[i])) anc = ao[i]; } }catch(e){}
     try{ ref = document.referrer || ''; }catch(e){}
     return /^https:\/\/app\.lives\.com\.pe(\/|$)/.test(anc) || /^https:\/\/app\.lives\.com\.pe(\/|$)/.test(ref);
   }
