@@ -1184,23 +1184,27 @@ function compararPO(L, po){
   if(!prev) return null;
   var fp = L.filas.filter(function(x){ return x.po===po; });
   var ahora = {};
+  /* EN07 (10/12/2026): con la base nueva se compara color + OP; una PO y color puede tener dos OP */
+  var porOp = !!prev.coloresOp;
+  var guardado = porOp ? prev.coloresOp : (prev.colores||{});
   fp.forEach(function(x){
-    var k = claveCol(x.codcolor, x.color);
+    var o = String(x.op || x.opOps || "").trim().toUpperCase();
+    var k = claveCol(x.codcolor, x.color) + (porOp && o ? " · OP " + o : "");
     if(!ahora[k]) ahora[k] = { enc:0, cortes:[] };
     ahora[k].enc += x.enc;
     if(x.taller && ahora[k].cortes.indexOf(x.taller)<0) ahora[k].cortes.push(x.taller);
   });
   var nuevos=[], actualiza=[], conserva=[], bajan=[], pierdenCorte=[];
   Object.keys(ahora).forEach(function(k){
-    var a = prev.colores[k];
+    var a = guardado[k];
     if(!a){ nuevos.push(k); return; }
     actualiza.push(k);
     if(ahora[k].enc < a.enc) bajan.push({c:k, antes:a.enc, ahora:ahora[k].enc});
     var faltan = (a.cortes||[]).filter(function(x){ return ahora[k].cortes.indexOf(x)<0; });
     if(faltan.length) pierdenCorte.push({c:k, cortes:faltan});
   });
-  Object.keys(prev.colores||{}).forEach(function(k){
-    if(!ahora[k]) conserva.push({c:k, enc:prev.colores[k].enc, fecha:prev.colores[k].fecha});
+  Object.keys(guardado).forEach(function(k){
+    if(!ahora[k]) conserva.push({c:k, enc:guardado[k].enc, fecha:guardado[k].fecha});
   });
   return { nuevos:nuevos, actualiza:actualiza, conserva:conserva,
            bajan:bajan, pierdenCorte:pierdenCorte, nuevaPO:prev.nuevo };

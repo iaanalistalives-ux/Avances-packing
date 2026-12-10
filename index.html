@@ -1435,6 +1435,14 @@ function totalizar(filas){
 var DATOS=[], ULTIMA_CARGA=null, ORIGEN="";
 var AUDITORIAS=null, AUD_ESTADO="", AUD_INFO="";   /* null = aún no pedidas */
 var ESTATUS=null;      /* Estatus del cliente por combinación, del Sheet de Avances Auditoría */
+var ESTATUS_OP={};     /* EN07 (10/12/2026): estatus del cliente por PO + color + OP */
+/* Estatus del cliente de una tarjeta o talla: primero el de su OP; si no hay, el de la PO y color */
+function estCli(g){
+  if(!g) return {};
+  var k=claveAud(g.grupo,g.estilo,g.po,g.color);
+  if(g.op){ var x=ESTATUS_OP[k+"|"+normAud(g.op)]; if(x) return x; }
+  return (ESTATUS||{})[k]||{};
+}
 
 /* Clave de cruce con el maestro. Igual que la del backend: aquí sí se quita la
    puntuación, porque entre sistemas la PO se escribe distinto. */
@@ -1541,6 +1549,7 @@ function pedirEstatus(){
   if(!CFG.ENDPOINT){ ESTATUS={}; return; }
   jsonp({accion:"estatus", forzar:AUD_FORZAR?1:0}, function(r){
     ESTATUS = (r && r.ok && r.estatus) ? r.estatus : {};
+    ESTATUS_OP = (r && r.ok && r.estatusOp) ? r.estatusOp : {};
     if($("app").style.display!=="none") render();
   }, function(){ ESTATUS={}; if($("app").style.display!=="none") render(); });
 }
@@ -1801,7 +1810,7 @@ $("fUmbral").addEventListener("change",function(){ UMBRAL=this.value; render(); 
 function agregarSKU(filas){
   var m={}, orden=[];
   filas.forEach(function(x){
-    var k=x.po+"||"+x.estiloCli+"||"+x.codcolor+"||"+x.color+"||"+x.talla;
+    var k=x.po+"||"+x.estiloCli+"||"+x.codcolor+"||"+x.color+"||"+(x.op||"")+"||"+x.talla;
     if(!m[k]){
       m[k]={ k:k, cliente:x.cliente, grupo:x.grupo, packing:x.packing, po:x.po, op:x.op,
              estilo:x.estilo, estiloCli:x.estiloCli||"", codcolor:x.codcolor, color:x.color,
@@ -1934,9 +1943,10 @@ function render(){
       ". El detalle está dentro de cada PO, más abajo."+
       (AUD_INFO? " <span style='opacity:.7'>("+esc(AUD_INFO)+")</span>":"");
     if(ESTATUS){
-      var ca=0, cr=0, cs=0;
-      Object.keys(combos).forEach(function(k){
-        var vv=((ESTATUS[k]||{}).e)||"";
+      var ca=0, cr=0, cs=0, combosOp={};
+      sku.forEach(function(g){ combosOp[claveAud(g.grupo,g.estilo,g.po,g.color)+"|"+normAud(g.op||"")]=g; });
+      Object.keys(combosOp).forEach(function(k){
+        var vv=(estCli(combosOp[k]).e)||"";
         if(vv==="APROBADO_CLIENTE") ca++; else if(vv==="RECHAZADO_CLIENTE") cr++; else cs++;
       });
       $("resumenAud").innerHTML += "<br><b>Estatus del cliente:</b> "+ca+" aprobada(s)"+
@@ -1989,7 +1999,7 @@ function render(){
 function renderTarjetas(sku){
   var m={}, orden=[];
   sku.forEach(function(g){
-    var k=g.po+"||"+g.estiloCli+"||"+g.codcolor+"||"+g.color;
+    var k=g.po+"||"+g.estiloCli+"||"+g.codcolor+"||"+g.color+"||"+(g.op||"");
     if(!m[k]){ m[k]={ po:g.po, op:g.op, grupo:g.grupo, estilo:g.estilo, estiloCli:g.estiloCli,
                       codcolor:g.codcolor, color:g.color, req:0, enc:0, sal:0,
                       tallas:[], talleres:[] };
@@ -2132,7 +2142,7 @@ function bloqueCliente(b, clave){
   if(ESTATUS===null)
     return '<div class="cli"><span class="cl">Estatus del cliente</span>'+
            '<span class="cv" style="font-weight:400">consultando…</span></div>';
-  var e=(ESTATUS[clave]||{}), v=e.e||"";
+  var e=estCli(b), v=e.e||"";
   var cls = v==="APROBADO_CLIENTE" ? "apr" : (v==="RECHAZADO_CLIENTE" ? "rec" : "");
   var txt = v==="APROBADO_CLIENTE" ? "Aprobado por el cliente"
           : (v==="RECHAZADO_CLIENTE" ? "Rechazado por el cliente" : "Todavía sin marcar");
@@ -2202,9 +2212,9 @@ function ordenar(campo){
   render();
 }
 
-function chipCliente(clave){
+function chipCliente(g){
   if(ESTATUS===null) return '<span class="st low">…</span>';
-  var v=((ESTATUS[clave]||{}).e)||"";
+  var v=(estCli(g).e)||"";
   if(v==="APROBADO_CLIENTE")  return '<span class="st bue">Aprobado</span>';
   if(v==="RECHAZADO_CLIENTE") return '<span class="st ale">Rechazado</span>';
   return '<span class="st low">Sin marcar</span>';
@@ -2216,8 +2226,8 @@ function renderTabla(sku, T){
     if(c==="talla")  return (ordenTalla(a.talla)-ordenTalla(b.talla))*asc;
     if(c==="taller") return String(a.talleres.join()).localeCompare(String(b.talleres.join()),"es")*asc;
     if(c==="cliente_st"){
-      var ea=((ESTATUS||{})[claveAud(a.grupo,a.estilo,a.po,a.color)]||{}).e||"";
-      var eb=((ESTATUS||{})[claveAud(b.grupo,b.estilo,b.po,b.color)]||{}).e||"";
+      var ea=estCli(a).e||"";
+      var eb=estCli(b).e||"";
       return ea.localeCompare(eb,"es")*asc;
     }
     var va=a[c], vb=b[c];
@@ -2247,7 +2257,7 @@ function renderTabla(sku, T){
       '<td class="num" style="font-weight:700;color:var(--sage)">'+
         (g.pct===null?"—":pctSistema(g.pct,2))+'</td>'+
       '<td class="num">'+fmt(g.sal)+'</td>'+
-      '<td>'+chipCliente(claveAud(g.grupo,g.estilo,g.po,g.color))+'</td>'+
+      '<td>'+chipCliente(g)+'</td>'+
     '</tr>';
   }).join("");
 
@@ -2343,7 +2353,7 @@ function exportarExcel(){
     return [g.cliente,g.grupo,g.packing,g.po,g.op,g.estilo,g.estiloCli,g.codcolor,g.color,g.talla,
             g.talleres.join(", "), g.req, g.enc,
             g.req? g.enc/g.req : null, g.sal, g.match||"", g.avisos||"",
-            (((ESTATUS||{})[claveAud(g.grupo,g.estilo,g.po,g.color)]||{}).e)||""];
+            (estCli(g).e)||""];
   });
   var ws=XLSX.utils.aoa_to_sheet([head].concat(filas));
   /* La columna de % sale como porcentaje de verdad, no como número suelto */

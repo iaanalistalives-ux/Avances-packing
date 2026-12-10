@@ -738,19 +738,19 @@ padding:5px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.22);}
 .navlinks a:hover{color:#fff;border-color:var(--emer);}
 @media(max-width:600px){ .navlinks{order:3;width:100%;} .navlinks a{flex:1;text-align:center;min-height:38px;
   display:flex;align-items:center;justify-content:center;} }
-#op-resultados{margin-top:10px;}
-#op-resultados .opr{display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+:is(#op-resultados,#color-resultados){margin-top:10px;}
+:is(#op-resultados,#color-resultados) .opr{display:flex;align-items:center;gap:10px;flex-wrap:wrap;
 padding:10px 12px;border:1px solid var(--warm);border-radius:8px;background:#fff;
 margin-bottom:6px;cursor:pointer;transition:.12s;}
-#op-resultados .opr:hover{border-color:var(--sage);background:var(--warm-light);}
-#op-resultados .opr .p{font-size:13.5px;font-weight:700;}
-#op-resultados .opr .c{font-size:12.5px;color:var(--stone);}
-#op-resultados .opr .e{margin-left:auto;font-size:11px;font-weight:700;
+:is(#op-resultados,#color-resultados) .opr:hover{border-color:var(--sage);background:var(--warm-light);}
+:is(#op-resultados,#color-resultados) .opr .p{font-size:13.5px;font-weight:700;}
+:is(#op-resultados,#color-resultados) .opr .c{font-size:12.5px;color:var(--stone);}
+:is(#op-resultados,#color-resultados) .opr .e{margin-left:auto;font-size:11px;font-weight:700;
 padding:2px 9px;border-radius:20px;background:var(--warm-light);color:var(--stone);}
-#op-resultados .opr .e.apr{background:#E7F4EF;color:var(--sage-dark);}
-#op-resultados .opr .e.rec{background:#FCEBEB;color:var(--rose);}
-#op-resultados .vacio{font-size:12.5px;color:var(--stone);padding:6px 0;}
-@media(max-width:600px){ #op-resultados .opr{min-height:56px;} #op-resultados .opr .e{margin-left:0;} }
+:is(#op-resultados,#color-resultados) .opr .e.apr{background:#E7F4EF;color:var(--sage-dark);}
+:is(#op-resultados,#color-resultados) .opr .e.rec{background:#FCEBEB;color:var(--rose);}
+:is(#op-resultados,#color-resultados) .vacio{font-size:12.5px;color:var(--stone);padding:6px 0;}
+@media(max-width:600px){ :is(#op-resultados,#color-resultados) .opr{min-height:56px;} :is(#op-resultados,#color-resultados) .opr .e{margin-left:0;} }
 /* 02/12/2026 · Solo PC (1000 px o más): formulario pegado a la izquierda y estatus en tarjetas a la derecha (como Solicitud de Movilidad).
    En celular la pantalla queda como siempre. Con ?ver=1 no sale el formulario: solo consulta (en PC y celular). */
 .col-lista{display:none;}
@@ -897,6 +897,7 @@ html.soloVer .btn-volver-lista{display:inline-block;margin-left:auto;}
       <div class="field"><label>Estilo</label><div class="ac-wrap"><input id="inp-estilo" class="ac-input" type="text" placeholder="Primero selecciona Grupo" autocomplete="off" autocorrect="off" autocapitalize="off" disabled><div class="ac-list" id="list-estilo"></div></div></div>
       <div class="field"><label>PO</label><div class="ac-wrap"><input id="inp-po" class="ac-input" type="text" placeholder="Primero selecciona Estilo" autocomplete="off" autocorrect="off" autocapitalize="off" disabled><div class="ac-list" id="list-po"></div></div></div>
       <div class="field"><label>Color</label><div class="ac-wrap"><input id="inp-color" class="ac-input" type="text" placeholder="Primero selecciona PO" autocomplete="off" autocorrect="off" autocapitalize="off" disabled><div class="ac-list" id="list-color"></div></div></div>
+      <div id="color-resultados" style="grid-column:1/-1"></div>
     </div>
   </div>
 
@@ -1144,6 +1145,8 @@ function resetFrom(level) {
   document.getElementById('inp-color').placeholder = 'Primero selecciona PO';
   const or = document.getElementById('op-resultados');
   if (or) or.innerHTML = '';
+  const cr = document.getElementById('color-resultados');
+  if (cr) cr.innerHTML = '';
   ocultarRegistro();
 }
 
@@ -1177,13 +1180,18 @@ function mostrarResultadosOP(op){
     abrirRegistro(filas[0]);
     return;
   }
-  cont.innerHTML = '<div class="vacio">La OP ' + op + ' tiene ' + filas.length +
-    ' registros (un color o estilo en cada uno). Elige el que vas a actualizar:</div>' +
+  listaOpciones(cont, filas, 'La OP ' + op + ' tiene ' + filas.length +
+    ' registros (un color o estilo en cada uno). Elige el que vas a actualizar:');
+}
+/* Lista para elegir un registro. Muestra la OP porque una misma PO y color puede
+   tener dos OP (ej. adelanto de una talla, EN07 del 10/12/2026). */
+function listaOpciones(cont, filas, intro){
+  cont.innerHTML = '<div class="vacio">' + intro + '</div>' +
     filas.map((r, i) => {
       const e = etiquetaEstatus(r);
       return '<div class="opr" data-i="' + i + '">' +
         '<span class="p">' + r.color + '</span>' +
-        '<span class="c">PO ' + r.po + ' · ' + r.grupo + ' · estilo ' + r.estilo + ' · ' +
+        '<span class="c">' + (r.op ? 'OP ' + r.op + ' · ' : '') + 'PO ' + r.po + ' · ' + r.grupo + ' · estilo ' + r.estilo + ' · ' +
           (r.cantidadLista > 0
             ? '<b>' + Number(r.cantidadLista).toLocaleString('es-PE') + ' encajadas</b> de ' +
               (r.cantidadPedido > 0 ? Number(r.cantidadPedido).toLocaleString('es-PE') + ' pedidas' : 'pedido sin dato')
@@ -1197,6 +1205,7 @@ function mostrarResultadosOP(op){
 /* Deja la cascada sincronizada con lo que se eligió por OP, para que no queden
    los dos caminos mostrando cosas distintas. */
 function abrirRegistro(r){
+  const crl = document.getElementById('color-resultados'); if (crl) crl.innerHTML = '';
   st.cliente = r.cliente; st.grupo = r.grupo; st.estilo = r.estilo;
   st.po = r.po; st.color = r.color;
   const set = (id, val, ph) => {
@@ -1258,6 +1267,15 @@ setupAC('inp-po','list-po', () => [...new Set(DATOS.filter(r=>r.grupo===st.grupo
 });
 setupAC('inp-color','list-color', () => [...new Set(DATOS.filter(r=>r.grupo===st.grupo&&r.estilo===st.estilo&&r.po===st.po).map(r=>r.color).filter(Boolean))].sort(), val => {
   st.color = val;
+  /* Si esta PO y color tiene más de una OP, se elige cuál (EN07, 10/12/2026). */
+  const filas = DATOS.filter(r => r.grupo===st.grupo && r.estilo===st.estilo && r.po===st.po && r.color===st.color);
+  const cont = document.getElementById('color-resultados');
+  if (filas.length > 1) {
+    listaOpciones(cont, filas, 'La PO ' + st.po + ' en ' + st.color + ' tiene ' + filas.length +
+      ' OP. Elige la que vas a actualizar:');
+    return;
+  }
+  cont.innerHTML = '';
   cargarRegistro();
 });
 
@@ -1468,7 +1486,7 @@ async function guardarCliente(statusClienteSel) {
     const r = await sbRpc('encajado_marcar_cliente', {
       p_id: registro.rowIndex || null, p_grupo: st.grupo || '', p_estilo: st.estilo || '',
       p_po: st.po || '', p_color: st.color || '', p_estatus: statusClienteSel,
-      p_nombre: (ses && (ses.nombre || ses.usuario)) || '' });
+      p_nombre: (ses && (ses.nombre || ses.usuario)) || '', p_op: registro.op || null });
     listo();
     if (r && r.ok) confirmarGuardado(statusClienteSel, r.fecha);
     else showToast((r && r.error) || 'No se pudo guardar el Estatus Cliente.', true);
@@ -1491,7 +1509,7 @@ async function quitarCliente() {
     const r = await sbRpc('encajado_marcar_cliente', {
       p_id: registro.rowIndex || null, p_grupo: st.grupo || '', p_estilo: st.estilo || '',
       p_po: st.po || '', p_color: st.color || '', p_estatus: 'SIN_ESTATUS',
-      p_nombre: (ses && (ses.nombre || ses.usuario)) || '' });
+      p_nombre: (ses && (ses.nombre || ses.usuario)) || '', p_op: registro.op || null });
     btnQ.innerHTML = original;
     if (r && r.ok) {
       registro.statusCliente = ''; registro.fechaCliente = '';
