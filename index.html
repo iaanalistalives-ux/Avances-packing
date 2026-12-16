@@ -865,6 +865,7 @@ display:flex;flex-direction:column;transition:box-shadow .15s,transform .15s;}
 .tchip .fill{height:100%;border-radius:4px;width:0;background:var(--emer);
 transition:width .9s cubic-bezier(.2,.8,.2,1);}
 .tchip.bajo .fill{background:var(--tan);}
+.tchip.sobre .fill{background:var(--sage);}
 .tchip .cien{position:absolute;top:-2px;bottom:-2px;width:1px;background:var(--stone);opacity:.45;}
 .tchip .pie{margin-top:auto;padding-top:7px;min-height:18px;}
 .tchip .tsal{font-size:11px;color:var(--stone);}
@@ -2010,29 +2011,27 @@ function renderTarjetas(sku){
   });
   orden.sort(function(a,b){ return a.localeCompare(b,"es"); });
 
-  /* El tope de la barra es el mayor avance visible: si el 100% fuera el tope,
-     con casi todo por encima todas las barras se verían llenas por igual. */
-  var tope=100;
-  sku.forEach(function(g){ if(g.pct!==null && g.pct>tope) tope=g.pct; });
-  tope=Math.max(110, Math.ceil(tope/5)*5);
+  /* Cada barra se mide contra el 100% de su propia talla (16/12/2026, pedido de Christian):
+     llena = 100%; lo que pasa del 100% se ve llena en verde oscuro. Antes el tope era el mayor
+     avance visible y un solo valor extremo (ej. 600%) aplastaba todas las barras. */
 
   $("vistaTarjetas").innerHTML = orden.map(function(k){
     var b=m[k];
     b.tallas.sort(function(x,y){ return ordenTalla(x.talla)-ordenTalla(y.talla); });
     var chips=b.tallas.map(function(g){
       var bajo = (g.pct!==null && g.pct<100);
-      var w = g.pct===null ? 0 : Math.max(2, Math.min(100, g.pct/tope*100));
+      var sobre = (g.pct!==null && g.pct>100);
+      var w = g.pct===null ? 0 : Math.max(2, Math.min(100, g.pct));
       var porTaller = "";
       if(g.talleres.length>1){
         porTaller = '<div class="tsal">'+g.detalle.map(function(x){
           return esc(x.taller)+" "+fmt(x.enc); }).join(" · ")+'</div>';
       }
-      return '<div class="tchip'+(bajo?' bajo':'')+'"><span class="banda"></span><div class="cuerpo">'+
+      return '<div class="tchip'+(bajo?' bajo':'')+(sobre?' sobre':'')+'"><span class="banda"></span><div class="cuerpo">'+
         '<div class="tl">Talla '+esc(g.talla)+'</div>'+
         '<div class="tv">'+(g.pct===null?"—":pctSistema(g.pct,1))+'</div>'+
         '<div class="ts">'+fmt(g.enc)+' encajadas de '+fmt(g.req)+'</div>'+
-        '<div class="track"><div class="fill" data-w="'+w.toFixed(1)+'"></div>'+
-          '<span class="cien" style="left:'+(100/tope*100).toFixed(1)+'%"></span></div>'+
+        '<div class="track"><div class="fill" data-w="'+w.toFixed(1)+'"></div></div>'+
         '<div class="pie">'+
           (g.sal>0 ? '<div class="tsal">'+fmt(g.sal)+' de saldo sin encajar</div>' : '')+
           porTaller+
