@@ -820,6 +820,7 @@ position:relative;overflow:hidden;padding:20px 18px 18px;margin-bottom:14px;}
 @media(max-width:600px){ .ghead .gt{font-size:17px;} .ghead .gm{font-size:13px;} }
 .ghead .gtot{margin-left:auto;text-align:right;}
 .ghead .gpct{font-size:30px;font-weight:700;line-height:1;color:var(--sage);letter-spacing:-1px;}
+.ghead .gact{font-size:11.5px;font-weight:700;color:var(--slate);margin-top:3px;white-space:nowrap;}
 .ghead .gsub{font-size:11.5px;color:var(--stone);margin-top:3px;}
 
 /* ---- Historial de auditorías ---- */
@@ -948,6 +949,13 @@ body.carAbierta{overflow:hidden}
     <div class="bar">
       <span class="flab">Corte</span><select id="fTaller"></select>
       <span class="flab">Cliente</span><select id="fCliente"></select>
+      <span class="flab">Cliente aprob&oacute;</span>
+      <select id="fAprob">
+        <option value="">Todos</option>
+        <option value="APR">Aprobado por el cliente</option>
+        <option value="PEN">Pendiente de aprobaci&oacute;n</option>
+        <option value="REC">Rechazado por el cliente</option>
+      </select>
       <span class="flab">Grupo</span><select id="fGrupo"></select>
       <span class="flab">OP</span><select id="fOP"></select>
       <span class="flab">Estilo</span><select id="fEstilo"></select>
@@ -1551,7 +1559,7 @@ function pedirEstatus(){
   jsonp({accion:"estatus", forzar:AUD_FORZAR?1:0}, function(r){
     ESTATUS = (r && r.ok && r.estatus) ? r.estatus : {};
     ESTATUS_OP = (r && r.ok && r.estatusOp) ? r.estatusOp : {};
-    if($("app").style.display!=="none") render();
+    if($("app").style.display!=="none"){ if(F.aprob) armarFiltros(); render(); }
   }, function(){ ESTATUS={}; if($("app").style.display!=="none") render(); });
 }
 
@@ -1676,7 +1684,7 @@ function leerArchivos(lista){
 /* ============================================================
    Filtros
    ============================================================ */
-var F={cliente:"",grupo:"",po:"",op:"",estilo:"",color:"",talla:"",taller:"",busca:""};
+var F={cliente:"",grupo:"",po:"",op:"",estilo:"",color:"",talla:"",taller:"",busca:"",aprob:""};
 var UMBRAL="";
 var ULTIMO_TOCADO="";
 
@@ -1717,6 +1725,7 @@ function aplicarEstado(e){
   UMBRAL = e.u || "";
   if(e.v) VISTA = e.v;
   var fb=$("fBusca"); if(fb) fb.value=F.busca;
+  var fa=$("fAprob"); if(fa) fa.value=F.aprob;
   var fu=$("fUmbral"); if(fu) fu.value=UMBRAL;
 }
 function restaurarEstado(){
@@ -1757,6 +1766,12 @@ function filtrar(over){
       var c=CAMPOS[i][0];
       if(f[c] && x[c]!==f[c]) return false;
     }
+    if(f.aprob){
+      var ea=(estCli(x).e)||"";
+      if(f.aprob==="APR" && ea!=="APROBADO_CLIENTE") return false;
+      if(f.aprob==="PEN" && ea==="APROBADO_CLIENTE") return false;
+      if(f.aprob==="REC" && ea!=="RECHAZADO_CLIENTE") return false;
+    }
     if(q && (x.po+" "+x.op+" "+x.grupo+" "+x.estilo+" "+x.codcolor+" "+x.color+" "+
              x.talla+" "+x.taller).indexOf(q)<0) return false;
     return true;
@@ -1784,8 +1799,8 @@ function armarFiltros(){
 }
 function limpiarFiltros(){
   CAMPOS.forEach(function(d){ F[d[0]]=""; });
-  F.busca=""; UMBRAL=""; ULTIMO_TOCADO="";
-  $("fBusca").value=""; $("fUmbral").value="";
+  F.busca=""; F.aprob=""; UMBRAL=""; ULTIMO_TOCADO="";
+  $("fBusca").value=""; $("fUmbral").value=""; $("fAprob").value="";
   try{ localStorage.removeItem(CLAVE_FILTROS); }catch(e){}
   try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){}
   armarFiltros(); render(); pintarChip();
@@ -1798,6 +1813,9 @@ CAMPOS.forEach(function(d){
   });
 });
 $("fBusca").addEventListener("input",function(){ F.busca=this.value; render(); guardarEstado(); });
+/* Aprobación del cliente (17/12/2026, pedido de Christian): Pendiente = todo lo que el
+   cliente todavía no aprobó (sin marcar o rechazado). */
+$("fAprob").addEventListener("change",function(){ F.aprob=this.value; armarFiltros(); render(); guardarEstado(); });
 $("fUmbral").addEventListener("change",function(){ UMBRAL=this.value; render(); guardarEstado(); });
 
 /* ============================================================
@@ -1816,12 +1834,13 @@ function agregarSKU(filas){
       m[k]={ k:k, cliente:x.cliente, grupo:x.grupo, packing:x.packing, po:x.po, op:x.op,
              estilo:x.estilo, estiloCli:x.estiloCli||"", codcolor:x.codcolor, color:x.color,
              talla:x.talla, pedidoOps:x.pedidoOps, match:x.match||"", avisos:x.avisos||"",
-             req:0, enc:0, sal:0, talleres:[], detalle:[] };
+             req:0, enc:0, sal:0, talleres:[], detalle:[], fecha:"" };
       orden.push(k);
     }
     var g=m[k];
     if(x.req > g.req) g.req = x.req;      /* requerido único, no suma */
     g.enc += x.enc; g.sal += x.sal;
+    if((x.fecha||"") > g.fecha) g.fecha = x.fecha||"";
     if(x.taller && g.talleres.indexOf(x.taller)<0) g.talleres.push(x.taller);
     g.detalle.push(x);
   });
@@ -2003,10 +2022,11 @@ function renderTarjetas(sku){
     var k=g.po+"||"+g.estiloCli+"||"+g.codcolor+"||"+g.color+"||"+(g.op||"");
     if(!m[k]){ m[k]={ po:g.po, op:g.op, grupo:g.grupo, estilo:g.estilo, estiloCli:g.estiloCli,
                       codcolor:g.codcolor, color:g.color, req:0, enc:0, sal:0,
-                      tallas:[], talleres:[] };
+                      tallas:[], talleres:[], fecha:"" };
                orden.push(k); }
     var b=m[k];
     b.req+=g.req; b.enc+=g.enc; b.sal+=g.sal; b.tallas.push(g);
+    if(g.fecha > b.fecha) b.fecha = g.fecha;
     g.talleres.forEach(function(t){ if(b.talleres.indexOf(t)<0) b.talleres.push(t); });
   });
   orden.sort(function(a,b){ return a.localeCompare(b,"es"); });
@@ -2060,6 +2080,7 @@ function renderTarjetas(sku){
       '</div><div class="gtot">'+
         '<div class="gpct">'+pctTotal(b.enc,b.req,1)+'</div>'+
         '<div class="gsub">'+fmt(b.enc)+' de '+fmt(b.req)+' prendas</div>'+
+        (b.fecha?'<div class="gact">Avance actualizado el '+esc(fechaAct(b.fecha))+'</div>':'')+
       '</div></div>'+
       '<div class="tchips">'+chips+'</div>'+
       bloqueAuditorias(b)+
@@ -2087,6 +2108,11 @@ function tallerAud(a){
 }
 var PROC_ORDEN=["COSTURA","ACABADOS INTERNO","ACABADOS TALLER","—"];
 function ordenProc(t){ var i=PROC_ORDEN.indexOf(t); return i<0?90:i; }
+/* Fecha de carga "AAAA-MM-DD HH:MM" → "DD/MM/AAAA HH:MM" */
+function fechaAct(f){
+  var m=String(f||"").match(/^(\d{4})-(\d{2})-(\d{2})[ T]?(\d{2}:\d{2})?/);
+  return m ? m[3]+"/"+m[2]+"/"+m[1]+(m[4]?" "+m[4]:"") : String(f||"");
+}
 function fechaCorta(f){
   var m=String(f||"").match(/^(\d{4})-(\d{2})-(\d{2})/);
   return m ? m[3]+"/"+m[2]+"/"+m[1] : (f||"—");
@@ -2204,7 +2230,8 @@ var COLUMNAS=[
   {k:"enc",      t:"Encajadas",  num:true},
   {k:"pct",      t:"% avance",   num:true},
   {k:"sal",      t:"Saldos",     num:true},
-  {k:"cliente_st", t:"Estatus cliente"}
+  {k:"cliente_st", t:"Estatus cliente"},
+  {k:"fecha",    t:"Actualizado"}
 ];
 function ordenar(campo){
   if(ORD.campo===campo) ORD.asc=!ORD.asc; else { ORD.campo=campo; ORD.asc=true; }
@@ -2257,6 +2284,7 @@ function renderTabla(sku, T){
         (g.pct===null?"—":pctSistema(g.pct,2))+'</td>'+
       '<td class="num">'+fmt(g.sal)+'</td>'+
       '<td>'+chipCliente(g)+'</td>'+
+      '<td style="white-space:nowrap">'+esc(g.fecha?fechaAct(g.fecha):"—")+'</td>'+
     '</tr>';
   }).join("");
 
@@ -2265,7 +2293,7 @@ function renderTabla(sku, T){
     '<tfoot><tr><td colspan="8">TOTAL de las '+fmt(det.length)+' tallas mostradas</td>'+
       '<td class="num">'+fmt(T.req)+'</td><td class="num">'+fmt(T.enc)+'</td>'+
       '<td class="num">'+pctTotal(T.enc,T.req,2)+'</td>'+
-      '<td class="num">'+fmt(T.sal)+'</td><td></td></tr></tfoot></table>'+
+      '<td class="num">'+fmt(T.sal)+'</td><td></td><td></td></tr></tfoot></table>'+
     (detDib.length<det.length ? '<div class="lsTope500">Se muestran las primeras 500 tallas de '+
       Number(det.length).toLocaleString('es-PE')+'. Usa los filtros para ver las demás.</div>' : '');
 }
@@ -2347,12 +2375,12 @@ function exportarExcel(){
   if(!SKU_VISIBLE.length){ mostrarErr("No hay tallas para exportar con estos filtros."); return; }
   var head=["CLIENTE","GRUPO","PACKING","PO","OP","ESTILO","ESTILO_CLIENTE","COD_COLOR","COLOR",
             "TALLA","CORTES","REQUERIDAS","ENCAJADAS","PCT_AVANCE","SALDOS","MATCH_OPS","AVISOS",
-            "ESTATUS_CLIENTE"];
+            "ESTATUS_CLIENTE","AVANCE_ACTUALIZADO"];
   var filas=SKU_VISIBLE.map(function(g){
     return [g.cliente,g.grupo,g.packing,g.po,g.op,g.estilo,g.estiloCli,g.codcolor,g.color,g.talla,
             g.talleres.join(", "), g.req, g.enc,
             g.req? g.enc/g.req : null, g.sal, g.match||"", g.avisos||"",
-            (estCli(g).e)||""];
+            (estCli(g).e)||"", g.fecha?fechaAct(g.fecha):""];
   });
   var ws=XLSX.utils.aoa_to_sheet([head].concat(filas));
   /* La columna de % sale como porcentaje de verdad, no como número suelto */
