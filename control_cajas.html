@@ -762,7 +762,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 </style>
 <style id="lsLimp3Css">/* lives-limpieza v3 (30/10/2026) · fuera del portal tampoco hay títulos de panel ni notas explicativas */.panel>.pt,.panel>.ph{display:none!important}</style>
 <style id="apBandaCss">/* franja de título de la app: va mientras la app es nuestra; se quita al entregar el paquete a Sistemas (pedido de Christian, 22/12/2026) */
-.apBanda{position:relative;overflow:hidden;display:flex;align-items:center;gap:14px;min-height:54px;padding:6px 22px 16px;
+.apBanda{position:relative;overflow:hidden;display:flex;align-items:center;gap:14px;min-height:54px;padding:6px 22px;
   background:linear-gradient(115deg,#0E3B36 0%,#14586A 48%,#2F93AE 100%);color:#fff;box-shadow:0 4px 14px rgba(14,59,54,.18);font-family:Calibri,Arial,sans-serif;}
 .apBanda::before,.apBanda::after{content:"";position:absolute;border-radius:50%;pointer-events:none;}
 .apBanda::before{width:260px;height:260px;right:-60px;top:-150px;background:radial-gradient(circle,rgba(245,190,90,.42),transparent 70%);}
@@ -774,10 +774,6 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .apTx span{font-size:11.5px;font-weight:700;color:#FFE0A3;letter-spacing:.6px;text-transform:uppercase;margin-top:2px;}
 .apIco{margin-left:auto;display:flex;gap:18px;align-items:center;position:relative;z-index:1;padding-right:6px;flex:none;}
 .apIco svg{width:32px;height:32px;overflow:visible;}
-.apFaja{position:absolute;left:0;right:0;bottom:0;height:4px;background:repeating-linear-gradient(90deg,#FFE0A3 0 10px,rgba(255,255,255,.25) 10px 20px);background-size:20px 4px;animation:apFaja 1s linear infinite;}
-@keyframes apFaja{to{background-position:20px 0}}
-.apCj{position:absolute;left:-20px;bottom:4px;line-height:0;animation:apViaja 16s linear infinite;}
-@keyframes apViaja{to{transform:translateX(calc(100vw + 40px))}}
 .apScan{animation:apScan 1.7s ease-in-out infinite;}
 @keyframes apScan{0%,100%{transform:translateY(-5px)}50%{transform:translateY(5px)}}
 .apFiel{transform-origin:12px 17px;animation:apFiel 2.6s ease-in-out infinite;}
@@ -785,7 +781,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .apPesa{animation:apPesa 2.6s ease-in-out infinite;}
 @keyframes apPesa{0%,100%{transform:translateY(-3px)}45%,60%{transform:translateY(0)}}
 @media(max-width:700px){
-  .apBanda{min-height:0;padding:6px 12px 14px;gap:9px;} .apBanda img{height:24px;} .apDiv{height:26px;}
+  .apBanda{min-height:0;padding:8px 12px;gap:9px;} .apBanda img{height:24px;} .apDiv{height:26px;}
   .apTx b{font-size:14px;line-height:1.1;} .apTx span{font-size:10px;margin-top:1px;}
   .apIco{gap:10px;padding-right:0;} .apIco svg{width:25px;height:25px;}
 }
@@ -799,7 +795,6 @@ td.n,th.n{text-align:right;white-space:nowrap}
   <span class="apDiv"></span>
   <div class="apTx"><b>Control de Cajas</b><span>Packing · Escaneo y peso</span></div>
   <span class="apIco"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path stroke="#fff" d="M2 7V4h3M19 4h3v3M22 17v3h-3M5 20H2v-3"/><path stroke="#DCEFEA" stroke-linecap="butt" d="M6 7v10M8.6 7v10M12 7v10M14.4 7v10M18 7v10"/><path class="apScan" stroke="#FF6B5E" stroke-width="2.2" d="M3 12h18"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><g class="apPesa" stroke="#FFD27A"><path d="M7.5 2h9v6h-9zM12 2v2.5"/></g><path stroke="#fff" d="M4 10h16M6 10l-2 11h16l-2-11"/><path stroke="#DCEFEA" d="M8 17a4 4 0 018 0"/><path class="apFiel" stroke="#FFD27A" d="M12 17v-3.4"/></svg></span>
-  <i class="apFaja"></i><i class="apCj" style="animation-delay:-1s"><svg width="15" height="11" viewBox="0 0 15 11"><rect x=".5" y=".5" width="14" height="10" rx="1" fill="#E8B878" stroke="#8A5A22"/><path d="M7.5 .5v4" stroke="#8A5A22" stroke-width="2"/></svg></i><i class="apCj" style="animation-delay:-5s"><svg width="15" height="11" viewBox="0 0 15 11"><rect x=".5" y=".5" width="14" height="10" rx="1" fill="#E8B878" stroke="#8A5A22"/><path d="M7.5 .5v4" stroke="#8A5A22" stroke-width="2"/></svg></i><i class="apCj" style="animation-delay:-9s"><svg width="15" height="11" viewBox="0 0 15 11"><rect x=".5" y=".5" width="14" height="10" rx="1" fill="#E8B878" stroke="#8A5A22"/><path d="M7.5 .5v4" stroke="#8A5A22" stroke-width="2"/></svg></i><i class="apCj" style="animation-delay:-13s"><svg width="15" height="11" viewBox="0 0 15 11"><rect x=".5" y=".5" width="14" height="10" rx="1" fill="#E8B878" stroke="#8A5A22"/><path d="M7.5 .5v4" stroke="#8A5A22" stroke-width="2"/></svg></i>
 </header>
 <div class="wrap">
   <div class="bar">
