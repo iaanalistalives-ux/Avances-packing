@@ -1324,7 +1324,9 @@ function pedirDetalleAuditorias(d) {
       d.numAuditoriasTodas  = d.auditoriasTodas.length;
       d.sumaLotes           = r.sumaLotes || 0;
       d.mesesAud            = r.meses || 0;
-      if (d.cantidadLista > 0) d.pctAuditado = d.sumaLotes / d.cantidadLista;
+      /* La auditoría cubre todas las OP de la misma PO y color: se divide entre la suma de ellas. */
+      const listaTotal = Number(r.listaTotal) || d.cantidadLista;
+      if (listaTotal > 0) d.pctAuditado = d.sumaLotes / listaTotal;
       if (registro === d) renderRegistro(d);
     } else falla();
   };
