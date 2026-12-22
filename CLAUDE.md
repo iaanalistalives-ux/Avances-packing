@@ -50,3 +50,6 @@ Diseño tipo software (06/11/2026): un solo link de entrada; sin panel lateral (
 
 ## Botones por persona (desde el 02/12/2026)
 Bloque `lives-botones` (id `lsBotJs`) en `estatus_cliente_lives.html`, `carga_encajado_lives_conectado.html`, `index.html`, `dashboard_avances_auditoria.html`; cada pantalla declara sus botones en `window.LS_BOT`. Códigos `AVD-`, `AVP-`, `ENC-`, `STA-` en `registra_herramientas` (modo `boton`); quién los tiene, en `bot_permisos`; puerta `bot_api`. Se manejan en el Administrador de usuarios. Mientras `libre_hoy` sea verdadero solo anotan el uso, no bloquean. Es candado de pantalla: lo que guarda conserva además su permiso. Si se cambia el texto, id u `onclick` de un botón, revisar su selector.
+
+## Franja de título (desde el 22/12/2026, pedido de Christian)
+`control_cajas.html` lleva arriba la franja LIVES con logo, nombre y adornos animados propios (cajas que avanzan por una faja, código de barras con lector y balanza; azul petróleo), como Cambio de estilo pero con otros dibujos. Bloque `apBandaCss` + `<header id="apBanda">`. Se quita al entregar el paquete a Sistemas.
